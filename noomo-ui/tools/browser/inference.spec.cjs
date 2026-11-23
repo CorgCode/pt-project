@@ -71,6 +71,9 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   const caseReport = JSON.parse(await readFile(await (await caseExport).path(), 'utf8'));
   expect(caseReport.model).toEqual(next.provenance);
   expect(caseReport.dimensions).toBe(next.stats.dimensions);
+  expect(caseReport.observedTrafficComparison).toHaveLength(2);
+  expect(caseReport.observedTrafficComparison[0]).toContain('950 / 0 байт');
+  await expect(page.locator('#pair-traffic')).toContainText('950 / 0 байт');
   const htmlExport = page.waitForEvent('download');
   await page.locator('#export-readable').click();
   const htmlReport = await readFile(await (await htmlExport).path(), 'utf8');

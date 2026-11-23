@@ -157,6 +157,9 @@ test('contacts, groups, watchlist and reports work with the demo', async ({ page
   expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
 
   await nav.locator('[data-view="case"]').click();
+  await page.locator('#compare-host').selectOption('device-02');
+  await expect(page.locator('#pair-traffic')).toContainText('общие порты назначения — 443');
+  await expect(page.locator('#pair-traffic')).toContainText('общие протоколы — TCP');
   const report = page.waitForEvent('download');
   await page.locator('#export-readable').click();
   expect((await report).suggestedFilename()).toMatch(/\.html$/);

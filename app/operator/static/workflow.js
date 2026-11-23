@@ -166,6 +166,13 @@ window.createCorgWorkflow = function (context) {
     out.add('p', `${c.groupSource()}. Группа устройства в текущем наборе — ${group}.`);
     out.table(['Устройство', 'Косинусное сходство'], c.nearest().slice(0, 10).map(n => [n.host.id, n.score.toFixed(4)]));
     out.add('p', `Сравниваемая пара: ${host.id} и ${c.comparator.id}. Сходство: ${c.math.cosine(host, c.comparator).toFixed(4)}.`);
+    const trafficRows = c.math.trafficComparisonRows(host, c.comparator);
+    if (trafficRows.length) {
+      out.add('h2', 'Сравнение наблюдавшегося трафика');
+      const list = out.doc.createElement('ul');
+      trafficRows.forEach(row => out.add('li', row, list));
+      out.doc.body.append(list);
+    }
     if (c.state.kind === 'flows') {
       out.add('h2', 'Контакты из исходных записей');
       out.table(['Устройство', 'Записей обмена', 'Байт в обоих направлениях'], c.contacts(c.state, host.id).map(contact => [contact.id, contact.flows, contact.bytes]));
