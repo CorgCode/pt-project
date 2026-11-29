@@ -47,7 +47,9 @@ def verified_artifacts(root, version, expected_digest):
 @asynccontextmanager
 async def lifespan(app):
     version = os.getenv("PT_MODEL_VERSION", "traffic-profile-v1")
-    module = os.getenv("PT_MODEL_ADAPTER", "deploy.inference.traffic_profile")
+    default_adapter = ("deploy.inference.codebook" if version == "multiday-codebook-v1"
+                       else "deploy.inference.traffic_profile")
+    module = os.getenv("PT_MODEL_ADAPTER", default_adapter)
     digest = os.getenv("PT_MODEL_MANIFEST_SHA256") or None
     if digest:
         artifacts = verified_artifacts(Path(os.environ["PT_MODEL_DIR"]), version, digest)

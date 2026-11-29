@@ -206,7 +206,67 @@
    : 'Чем ближе число к 1, тем больше похоже поведение устройств. ' +
      (state.kind === 'flows' ? 'Чтобы увидеть, с кем устройство общалось, переключитесь на «Реальные контакты».' : 'В этом файле есть только профили устройств.');$('mode-similar').setAttribute('aria-pressed',String(mode==='similar'));$('mode-traffic').setAttribute('aria-pressed',String(mode==='traffic'));}
  function drawClusters(){const root=$('cluster-map'),xs=projection.map(p=>p.x),ys=projection.map(p=>p.y),minX=Math.min(...xs),minY=Math.min(...ys),dx=Math.max(...xs)-minX,dy=Math.max(...ys)-minY;const fragment=document.createDocumentFragment();fragment.append(svg('path',{d:'M 35 250 H 815 M 425 30 V 470',class:'axis'}));projection.forEach((p,i)=>{const cx=dx?45+(p.x-minX)/dx*760:425,cy=dy?45+(p.y-minY)/dy*410:250;const c=svg('circle',{cx,cy,r:state.dataset[i]===selected?10:6,'data-group':groups[i],class:state.dataset[i]===selected?'selected':'',role:'button',tabindex:0,'aria-label':`${p.hostId}, группа ${groups[i]+1}`});c.append(svg('title',{},p.hostId));keyChoose(c,()=>{select(p.hostId);view('devices');});fragment.append(c);});root.replaceChildren(fragment);const actual=[...new Set(groups)].sort((a,b)=>a-b);if(!actual.includes(activeGroup))activeGroup=actual[0];$('group-list').replaceChildren(...actual.map(g=>{const b=element('button');b.type='button';b.setAttribute('aria-pressed',String(g===activeGroup));const dot=element('i',undefined,'dot');dot.dataset.group=g;b.append(dot,element('span','Группа '+(g+1)),element('span',String(groups.filter(v=>v===g).length)));b.addEventListener('click',()=>{activeGroup=g;drawClusters();});return b;}));$('group-members').replaceChildren(...state.dataset.filter((h,i)=>groups[i]===activeGroup).map(h=>{const b=element('button',hostNameWithId(h.id));b.type='button';b.addEventListener('click',()=>{select(h.id);view('devices');});return b;}));}
- function renderCase(){if(!selected)return;const options=state.dataset.filter(h=>h!==selected);$('compare-host').replaceChildren(...options.map(h=>new Option(hostNameWithId(h.id),h.id)));$('compare-host').value=comparator.id;$('case-title').textContent='Разбор · '+hostNameWithId(selected.id);$('note-host').textContent=hostNameWithId(selected.id);$('operator-note').value=Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'';const score=math.cosine(selected,comparator);$('comparison-summary').textContent=`${selected.id} и ${comparator.id}: сходство ${score.toFixed(3)}. Ближе к 1 — ближе направления профилей.`;const a=selected.v.map(x=>x/selected.norm),b=comparator.v.map(x=>x/comparator.norm);let ids=a.map((_,i)=>i);if(state.kind==='flows'&&!state.model)ids=ids.slice(0,8);else ids.sort((i,j)=>Math.abs(a[j])+Math.abs(b[j])-Math.abs(a[i])-Math.abs(b[i]));ids=ids.slice(0,8);const max=Math.max(...ids.flatMap(i=>[Math.abs(a[i]),Math.abs(b[i])]),.001);const chart=$('feature-chart');chart.setAttribute('viewBox',`0 0 800 ${ids.length*45+30}`);const fragment=document.createDocumentFragment();ids.forEach((i,row)=>{const y=24+row*45;fragment.append(svg('text',{x:0,y:y+10,class:'feature-label'},state.kind==='flows'&&!state.model?featureNames[i]:'Координата '+i));for(const[value,cls,offset]of [[a[i],'bar-a',0],[b[i],'bar-b',16]]){const w=Math.abs(value)/max*340;fragment.append(svg('rect',{x:240,y:y+offset-2,width:w,height:10,rx:4,class:cls}),svg('text',{x:590,y:y+offset+7,class:'feature-value'},value.toFixed(3)));}});chart.replaceChildren(fragment);$('feature-caption').textContent=`Верхняя полоса — ${selected.id}, нижняя — ${comparator.id}. ${state.kind==='flows'&&!state.model?'Показаны восемь простых признаков':'Показаны восемь наиболее выраженных координат'}. Сравниваются L2-нормированные значения; длина полосы — модуль, знак указан числом.`;const other=new Set(contacts(state,comparator.id).map(c=>c.id)),shared=contacts(state,selected.id).filter(c=>other.has(c.id));$('shared-copy').textContent=state.kind==='flows'?shared.length?`В файле найдено общих собеседников: ${shared.length}. Нажмите, чтобы проверить их окружение.`:'Общих контактов в этих записях нет. Похожесть может быть связана с объёмами или сервисами.':'Векторы не содержат записи обмена. Для проверки общих контактов загрузите CSV трафика.';$('shared-contacts').replaceChildren(...shared.map(c=>{const button=element('button',c.id+' ↗');button.type='button';button.addEventListener('click',()=>{mode='traffic';select(c.id);view('devices');});return button;}));}
+ function renderNetworkEvidence(report) {
+  const root=$('network-evidence');
+  root.replaceChildren();
+  if(report.modelBlocks){
+   const section=element('section');section.append(element('h3','Как складывается близость модели'));
+   const list=element('ul');
+   for(const block of report.modelBlocks)list.append(element('li',`${block.label}: ${block.contribution.toFixed(4)}.`));
+   section.append(list,element('p','Вклады трёх блоков в косинус; их сумма равна близости пары. Положительный вклад повышает близость, отрицательный снижает. Это не проценты и не вклад отдельных полей трафика.','small'));
+   root.append(section);
+  }
+  root.append(element('h3','Сетевые сходства и различия'));
+  if(!report.available){root.append(element('p',report.reason,'small'));return;}
+  const fmt=(value,unit)=>value===null?'Нет данных':unit==='share'?new Intl.NumberFormat('ru',{style:'percent',maximumFractionDigits:1}).format(value):new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
+  const percent=value=>fmt(value,'share');
+  root.append(element('p','Сравнение записей текущего окна. Эти характеристики помогают проверить сходство устройств; они не являются вкладами признаков в решение модели.','small'));
+  const grid=element('div',undefined,'evidence-grid');
+  for(const [relation,title] of [['similar','В чём похожи'],['different','В чём отличаются']]){
+   const section=element('section');section.append(element('h4',title));
+   const list=element('ul');
+   const scalars=(relation==='similar'?report.similarities:report.differences).slice(0,4);
+   for(const feature of scalars)list.append(element('li',`${feature.label}: ${fmt(feature.a,feature.unit)} и ${fmt(feature.b,feature.unit)}.`));
+   for(const distribution of report.distributions.filter(d=>d.relation===relation)){
+    const shared=distribution.shares.filter(s=>s.a>0&&s.b>0).sort((a,b)=>Math.min(b.a,b.b)-Math.min(a.a,a.b)).slice(0,2);
+    const suffix=relation==='similar'&&shared.length?` Общие значения: ${shared.map(s=>`${s.value} (${percent(s.a)} и ${percent(s.b)})`).join(', ')}.`:'';
+    list.append(element('li',`${distribution.label}: различие распределений ${percent(distribution.distance)}.${suffix}`));
+   }
+   if(!list.children.length)section.append(element('p','По выбранному правилу таких характеристик нет.','small'));else section.append(list);
+   grid.append(section);
+  }
+  root.append(grid);
+  const table=(headers,rows)=>{
+   const wrap=element('div',undefined,'evidence-table-wrap'),table=element('table'),head=element('thead'),body=element('tbody'),tr=element('tr');
+   for(const label of headers){const th=element('th',label);th.scope='col';tr.append(th);}head.append(tr);
+   for(const row of rows){const tr=element('tr');row.forEach((value,i)=>{const cell=element(i===0?'th':'td',value);if(i===0)cell.scope='row';tr.append(cell);});body.append(tr);}
+   table.append(head,body);wrap.append(table);return wrap;
+  };
+  const details=element('details');details.append(element('summary','Все численные характеристики'));
+  details.append(table(['Характеристика',report.a,report.b,'Различие'],report.features.map(f=>[f.label,fmt(f.a,f.unit),fmt(f.b,f.unit),f.unit==='share'?`${fmt(f.difference*100,'count')} п.п.`:percent(f.difference)])));
+  root.append(details);
+  root.append(element('p','Похожи: различие не больше 10%; для доли исходящих потоков — 10 процентных пунктов. Для чисел различие = |A−B| / max(A,B). Общие нули не считаются свидетельством сходства. Порядок характеристик не означает важность для модели.','small'));
+  if(!report.responseBytes||!report.responsePackets)root.append(element('p','В CSV отсутствует часть ответных счётчиков. Соответствующие объёмы учитывают только указанное в строках направление src → dst.','small'));
+  else root.append(element('p','Байты и пакеты включают ответный трафик из resp_bytes и resp_packets.','small'));
+  for(const distribution of report.distributions){
+   const details=element('details');details.append(element('summary',distribution.label));
+   if(distribution.distance===null)details.append(element('p','Недостаточно данных для сравнения распределений.','small'));
+   if(distribution.shares.length){
+    const shares=[...distribution.shares].sort((a,b)=>Math.max(b.a||0,b.b||0)-Math.max(a.a||0,a.b||0));
+    details.append(table(['Значение',report.a,report.b],shares.slice(0,20).map(s=>[s.value,`${fmt(s.countA,'count')} (${percent(s.a)})`,`${fmt(s.countB,'count')} (${percent(s.b)})`])));
+   }
+   if(distribution.shares.length>20)details.append(element('p',`Показаны 20 из ${distribution.shares.length} значений с наибольшими долями. Полный список сохраняется в JSON. Все значения участвуют в расчёте различия.`,'small'));
+   root.append(details);
+  }
+  root.append(element('p','Различие распределений: ½ суммы разниц долей; 0% — одинаковые доли, 100% — нет общих значений. Порты сравниваются отдельно по направлениям; названия сервисов по обезличенным портам не предполагаются.','small'));
+  const contacts=report.contacts;
+  root.append(element('p',`Собеседники: общих ${contacts.common.length}, только у ${report.a} — ${contacts.onlyA.length}, только у ${report.b} — ${contacts.onlyB.length}. Совпадение по Жаккару: ${percent(contacts.jaccard)}.`));
+  const peers=element('details');peers.append(element('summary','Общие и разные собеседники'));
+  for(const [title,ids] of [['Общие',contacts.common],[`Только ${report.a}`,contacts.onlyA],[`Только ${report.b}`,contacts.onlyB]])peers.append(element('p',`${title}: ${ids.join(', ')||'Нет'}.`));
+  root.append(peers);
+ }
+
+ function renderCase(){if(!selected)return;const options=state.dataset.filter(h=>h!==selected);$('compare-host').replaceChildren(...options.map(h=>new Option(hostNameWithId(h.id),h.id)));$('compare-host').value=comparator.id;$('case-title').textContent='Разбор · '+hostNameWithId(selected.id);$('note-host').textContent=hostNameWithId(selected.id);$('operator-note').value=Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'';const score=math.cosine(selected,comparator);$('comparison-summary').textContent=`${selected.id} и ${comparator.id}: сходство ${score.toFixed(3)}. Ближе к 1 — ближе направления профилей.`;renderNetworkEvidence(math.explainPair(state,selected.id,comparator.id));const a=selected.v.map(x=>x/selected.norm),b=comparator.v.map(x=>x/comparator.norm);let ids=a.map((_,i)=>i);if(state.kind==='flows'&&!state.model)ids=ids.slice(0,8);else ids.sort((i,j)=>Math.abs(a[j])+Math.abs(b[j])-Math.abs(a[i])-Math.abs(b[i]));ids=ids.slice(0,8);const max=Math.max(...ids.flatMap(i=>[Math.abs(a[i]),Math.abs(b[i])]),.001);const chart=$('feature-chart');chart.setAttribute('viewBox',`0 0 800 ${ids.length*45+30}`);const fragment=document.createDocumentFragment();ids.forEach((i,row)=>{const y=24+row*45;fragment.append(svg('text',{x:0,y:y+10,class:'feature-label'},state.kind==='flows'&&!state.model?featureNames[i]:'Координата '+i));for(const[value,cls,offset]of [[a[i],'bar-a',0],[b[i],'bar-b',16]]){const w=Math.abs(value)/max*340;fragment.append(svg('rect',{x:240,y:y+offset-2,width:w,height:10,rx:4,class:cls}),svg('text',{x:590,y:y+offset+7,class:'feature-value'},value.toFixed(3)));}});chart.replaceChildren(fragment);$('feature-caption').textContent=`Верхняя полоса — ${selected.id}, нижняя — ${comparator.id}. ${state.kind==='flows'&&!state.model?'Показаны восемь простых признаков':'Показаны восемь наиболее выраженных координат'}. Сравниваются L2-нормированные значения; длина полосы — модуль, знак указан числом.`;const other=new Set(contacts(state,comparator.id).map(c=>c.id)),shared=contacts(state,selected.id).filter(c=>other.has(c.id));$('shared-copy').textContent=state.kind==='flows'?shared.length?`В файле найдено общих собеседников: ${shared.length}. Нажмите, чтобы проверить их окружение.`:'Общих контактов в этих записях нет. Похожесть может быть связана с объёмами или сервисами.':'Векторы не содержат записи обмена. Для проверки общих контактов загрузите CSV трафика.';$('shared-contacts').replaceChildren(...shared.map(c=>{const button=element('button',c.id+' ↗');button.type='button';button.addEventListener('click',()=>{mode='traffic';select(c.id);view('devices');});return button;}));}
  function renderIncident() {
    const panel = $('incident-context');
    panel.hidden = !payload.sample || payload.csv !== incidentCurrent.csv ||
@@ -262,7 +322,7 @@
    }
    openRequest++;baselineRequest++;install(data,stored);dirty();}}catch(error){if(request===(baseline?baselineRequest:importRequest)&&currentIntent===intent)status('Файл не загружен: '+error.message+' Рабочий набор сохранён.',true);}}
  function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- function exportCase(){const report={product:'CorgCode',dataset:payload.name,sample:payload.sample,device:selected.id,group:groups[state.dataset.indexOf(selected)]+1,activity:selected.activity||null,neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),observedContacts:contacts(state,selected.id),comparedWith:comparator.id,comparisonCosine:math.cosine(selected,comparator),operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',annotation:workflow.annotation(selected.id),limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.'};download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');}
+ function exportCase(){const report={product:'CorgCode',dataset:payload.name,sample:payload.sample,device:selected.id,group:groups[state.dataset.indexOf(selected)]+1,activity:selected.activity||null,neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),observedContacts:contacts(state,selected.id),comparedWith:comparator.id,comparisonCosine:math.cosine(selected,comparator),model:state.model||null,networkExplanation:math.explainPair(state,selected.id,comparator.id),operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',annotation:workflow.annotation(selected.id),limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.'};download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');}
  const sidebarToggle = $('toggle-sidebar');
  sidebarToggle.addEventListener('click', () => {
    const sidebar = $('workspace-sidebar');

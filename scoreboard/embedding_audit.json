@@ -1,0 +1,805 @@
+{
+  "benchmark_id": "lanl-source02-test88-90-v1",
+  "benchmark_sha256": "ff3779862435137b8d0212d19260fa8d58bdaa991b545212f8ce037804cda78a",
+  "models": {
+    "behavioral": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 57,
+        "sha256": "8209f63dad75eb650299b852662cf6fcd2e097df62289b507f5dc37c1a0ed935",
+        "min_l2_norm": 0.6222978389112803,
+        "max_l2_norm": 15.90823697158232
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 57,
+        "sha256": "6419231b077b294612258922886f2e9d531b3293d3bd56762da0df2fcc4299f3",
+        "min_l2_norm": 0.6704818303699875,
+        "max_l2_norm": 13.058042431633602
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 57,
+        "sha256": "65cba96e6bd44b844b4437855c5832c335b8c82cd77bcefb5ffe3238fd2f6dcb",
+        "min_l2_norm": 0.8176218030745637,
+        "max_l2_norm": 11.911567275528505
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 57,
+        "sha256": "bfee4daf77252f087d219ea22efe2a56cb0ac25a91eb3588ba859253ef00b2ce",
+        "min_l2_norm": 0.7776102228978558,
+        "max_l2_norm": 11.266126668516234
+      }
+    },
+    "behavioral_dae": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 16,
+        "sha256": "90e589404f267d09f9d70583e623767ebedd0466a37a62d962428972519b05e9",
+        "min_l2_norm": 0.5153740266367554,
+        "max_l2_norm": 21.728060429539042
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 16,
+        "sha256": "1f9a3d1781572a2064579bcc83fbc50c041e1e8d28b802f1c50716b08d23da17",
+        "min_l2_norm": 0.5102005995667946,
+        "max_l2_norm": 18.037172197344503
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 16,
+        "sha256": "6072d404f2bc8c7a1da5bd779f1c0f558665314c42b0b4404f966d49a8e632a5",
+        "min_l2_norm": 0.6249221811114547,
+        "max_l2_norm": 16.342521235602824
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 16,
+        "sha256": "3ded811fa62765d4d70d3f27d336b2ad4cf676c9ccb846c32cd64eed026c3ac7",
+        "min_l2_norm": 0.6705287140597914,
+        "max_l2_norm": 10.697528046155332
+      }
+    },
+    "behavioral_dae_consistency": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 16,
+        "sha256": "3956b04146a0b9c703763702c026bcdbf932c88253109c28f5aac092330b9401",
+        "min_l2_norm": 0.46604293401883695,
+        "max_l2_norm": 16.920268996401962
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 16,
+        "sha256": "1e2a2685903653cea32593940cf92b57abec97660db7237e2e3b2ac17e8c2dd1",
+        "min_l2_norm": 0.5285060120286832,
+        "max_l2_norm": 14.092909160237873
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 16,
+        "sha256": "2654bf0c768d723608bc98a8bdbca012d62cb34bfc140d1675eba9e89bdd2b98",
+        "min_l2_norm": 0.5362264967544468,
+        "max_l2_norm": 12.61442125717014
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 16,
+        "sha256": "37b4a18919a4e6b47c3141f2f66145bcabc994f6c84f5f52d6b6745d7044dace",
+        "min_l2_norm": 0.6236953400160931,
+        "max_l2_norm": 8.327706496181507
+      }
+    },
+    "future_profile_predictor": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "5dffe50a2a64fd00ff0053a59b1cb5ec9aa2044791c127cec362d2845b595202",
+        "min_l2_norm": 2.1017659150562116,
+        "max_l2_norm": 7.715678971989331
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "cd5cc5e8ee89cab4ed422c5f5147bd1e528fa3adc904bfe6384c14a328c4723e",
+        "min_l2_norm": 2.032233363052338,
+        "max_l2_norm": 5.387838530566746
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "a98ca8b60376c88126318dfa3ce3bbeabfc3f4694f5cd59c4b439826de20451b",
+        "min_l2_norm": 2.110599060135362,
+        "max_l2_norm": 5.186110140883989
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "079bb556095ded8c380ddb69a400055b7c4c4d601a0cf8bfd064d5c169c9954a",
+        "min_l2_norm": 2.0107780617983337,
+        "max_l2_norm": 5.3365851384422225
+      }
+    },
+    "gnn_big": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 192,
+        "sha256": "8b5b7d528d31782352c909644710b88af5d62e8f6cec78d54ab170739ddfe1c1",
+        "min_l2_norm": 0.9999999999999991,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 192,
+        "sha256": "50aeedc3512e6e6aa19a20bc2fe9a1d0db7c11b9da7f57d1d6ace3968a18e4e0",
+        "min_l2_norm": 0.999999999999999,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 192,
+        "sha256": "c86303d8604b9f781382369bd7e2604e4d50131e727e633a842904804f9bee96",
+        "min_l2_norm": 0.9999999999999991,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 192,
+        "sha256": "a9e98144a113944b9beb8ae09e89b773867f46d145964ba64af03e79ab96402e",
+        "min_l2_norm": 0.9999999999999992,
+        "max_l2_norm": 1.0000000000000002
+      }
+    },
+    "gnn_new": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 192,
+        "sha256": "af4e9b502f83c8d6eec25e6d958aab1de4074d84d44ee981a10158491c59a461",
+        "min_l2_norm": 0.9999999999999991,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 192,
+        "sha256": "796224e496892c4dd2435542197dbe90724986e41fe8c97bbf7664100aa37112",
+        "min_l2_norm": 0.9999999999999991,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 192,
+        "sha256": "ed1eb171e25eb21d98f2d2d682a790f7fc31d1b75a8edf192f7038a55a1a6a7e",
+        "min_l2_norm": 0.9999999999999991,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 192,
+        "sha256": "fe8493d21ac3633e7ea802871c97f9071105e99f2675dd9334cd39b3452e4b5c",
+        "min_l2_norm": 0.9999999999999992,
+        "max_l2_norm": 1.0
+      }
+    },
+    "gnn_tfidf_new": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 642,
+        "sha256": "bde29543290ea661c88cac2cbe50d66d0cdecbee4ab2e720735c2e9c1c98e447",
+        "min_l2_norm": 1.7035506312441036,
+        "max_l2_norm": 4.757828767766174
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 642,
+        "sha256": "92be405c04f29936261218dfa58bbd34c50c7c987ce890c9fa1d400cbee00ec3",
+        "min_l2_norm": 1.6670084318720206,
+        "max_l2_norm": 4.669753503199219
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 642,
+        "sha256": "8ab795136c208e61bd5c069ed0c4557ca32f24787175ab4c743769d228aad012",
+        "min_l2_norm": 1.693060048174699,
+        "max_l2_norm": 4.64683384263197
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 642,
+        "sha256": "71d71e33be2d34f15e173f9a02b61be3250de7b32c525066ab96d45dea3765c1",
+        "min_l2_norm": 1.7290704921507132,
+        "max_l2_norm": 4.645403548236858
+      }
+    },
+    "gnn_tfidf_ref": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 441,
+        "sha256": "8f3887c827c319b9a06504ef936e04ac0167552d5f5d253e2f38f863366f2d0f",
+        "min_l2_norm": 0.6234187444514762,
+        "max_l2_norm": 7.783143106669747
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 441,
+        "sha256": "e7469f74e56a42c8401e8bfaa099f37279399b6318894d5c0faf8dea3c2f13ac",
+        "min_l2_norm": 0.6410747598498391,
+        "max_l2_norm": 6.39165268321536
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 441,
+        "sha256": "4e86349749733931e95ab85ac9a2645bfc3f5d05c716298e2675c01bf4966995",
+        "min_l2_norm": 0.7118840680723015,
+        "max_l2_norm": 5.866425178352629
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 441,
+        "sha256": "40fe859698b5bcd2c9cde77d4371f0f68cee144680e2881a3e90e213096be788",
+        "min_l2_norm": 0.8221596267254153,
+        "max_l2_norm": 5.515684667632007
+      }
+    },
+    "gnn_v1p1_tuned": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 64,
+        "sha256": "dec1fe556e5235738d36dd5b915c60f1be674644ec7494882d1e42f07a23d426",
+        "min_l2_norm": 0.9999999999999993,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 64,
+        "sha256": "e6f79518da62dbc15f8d14d8fde10ca28fa6d06d49239db0bbfc5f0eea7e9a50",
+        "min_l2_norm": 0.9999999999999993,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 64,
+        "sha256": "31b29e0608e6d53a84b6099a583fc8577fbef0f9cccf8b1b5cac96bc4506cdf0",
+        "min_l2_norm": 0.9999999999999994,
+        "max_l2_norm": 1.0000000000000002
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 64,
+        "sha256": "89a59d399f01e2ac43c3dcbffd30c4b7b556139289928999058f8486b934db8a",
+        "min_l2_norm": 0.9999999999999993,
+        "max_l2_norm": 1.0000000000000002
+      }
+    },
+    "gnn_v2": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 32,
+        "sha256": "285fd10f39e7fb93d9a4e663189c5400c3d4532c68ef5ceaddec1db25c8e3b54",
+        "min_l2_norm": 0.9999998896412003,
+        "max_l2_norm": 1.0000001207497868
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 32,
+        "sha256": "b22de6cda9a049bef9738cbedb7513323bb50b044b62c905474f5c1ff70e4425",
+        "min_l2_norm": 0.9999998890273596,
+        "max_l2_norm": 1.000000130976185
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 32,
+        "sha256": "3ada99906dbb4775ec9561be25a188a2fee799c22a0cd0c0f17176aed73f4765",
+        "min_l2_norm": 0.9999998818113791,
+        "max_l2_norm": 1.0000001087496366
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 32,
+        "sha256": "e6a349fbf9e9cc559bd787834fe3f5b3dcb9dd18f0fcac254882640c07d5a87e",
+        "min_l2_norm": 0.9999998963783413,
+        "max_l2_norm": 1.0000001070793845
+      }
+    },
+    "hybrid_tfidf": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 569,
+        "sha256": "7b00405e8514ae0b1037c5b5b1e6810ef89b941777d3bbe92f63c53df99a954f",
+        "min_l2_norm": 0.9714478545370802,
+        "max_l2_norm": 15.518233288570372
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 569,
+        "sha256": "f88b924918d17c11b44551d7e5732d7c3a9c7ce76d24432943589b09c379956c",
+        "min_l2_norm": 1.0853283764368526,
+        "max_l2_norm": 12.77241722896043
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 569,
+        "sha256": "ae9f3bbda3f665d429d77c09301794c704f512def0cb1a0f66772d602d8b8128",
+        "min_l2_norm": 1.2742760990745756,
+        "max_l2_norm": 11.652806040074234
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 569,
+        "sha256": "80b2510833cf4b5a4b7653af7833f25de7b45f53da58444d3b38da2a5fe7a367",
+        "min_l2_norm": 1.4295710601400202,
+        "max_l2_norm": 10.973390055852612
+      }
+    },
+    "multi_x": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 505,
+        "sha256": "ef62851ce3a509d7c4fcc34fb7db6bbd53ac6a2a09cab88a48a7f36f7c608dc3",
+        "min_l2_norm": 0.5237753583698234,
+        "max_l2_norm": 7.755738870600262
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 505,
+        "sha256": "2bdc9911575dc0793ba35d79827c8f8e255673aab50cbdfa3868182fe5a8e2cb",
+        "min_l2_norm": 0.5754767499454709,
+        "max_l2_norm": 6.382181675759843
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 505,
+        "sha256": "fdee1fb2355684902f14966792e96866027379884eda70084ecd5c3e6be0e7ad",
+        "min_l2_norm": 0.6383134609000036,
+        "max_l2_norm": 5.83074112128039
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 505,
+        "sha256": "e4ab26d1c2eca4e66505914c1c8df8c37225541e02ac7757c92d05ba2e579db2",
+        "min_l2_norm": 0.7269717057840274,
+        "max_l2_norm": 5.513671503969441
+      }
+    },
+    "multi_xd": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 633,
+        "sha256": "7f83093ed772a32068eabd983c885025a887a44d01e6097f2b978578471f3d7e",
+        "min_l2_norm": 0.6530255237799505,
+        "max_l2_norm": 8.083017698514364
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 633,
+        "sha256": "3c1ce046cd3a4e351273127d5ff1aeb7b10452c1d9babb940f5f6eb673e23a91",
+        "min_l2_norm": 0.7277397725097692,
+        "max_l2_norm": 6.61404911240886
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 633,
+        "sha256": "21fc14130af7a4565bda0b55d78b7d5355fda24832bcec23f6f844aae9c424a8",
+        "min_l2_norm": 0.7530716691718464,
+        "max_l2_norm": 6.055664233845218
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 633,
+        "sha256": "e897e98ebc1ffe2c91060ca58ee92a811693289e319aa7272e24d03d7eaedae9",
+        "min_l2_norm": 0.9136434019524,
+        "max_l2_norm": 5.595376868452642
+      }
+    },
+    "multiday_codebook": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 896,
+        "sha256": "eadc38b9fdd74cc1efdab91c65435ea682f6a52dc05fed08a5b6685b6c207501",
+        "min_l2_norm": 0.9999990644130013,
+        "max_l2_norm": 1.0000011053216724
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 896,
+        "sha256": "3fe643bcfdd2f0211aa7e21906576f8536e702f0f5f28a7ae5ae8024686fdb51",
+        "min_l2_norm": 0.9999990882016634,
+        "max_l2_norm": 1.000000974160145
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 896,
+        "sha256": "f1bbfc77a4ebb838b7b8e82ffcc41d4a945fc5fbb04761e9a5f0a25ef9149933",
+        "min_l2_norm": 0.999999241715826,
+        "max_l2_norm": 1.000000957239872
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 896,
+        "sha256": "587cf42847fe22bc275ae58d0c79c5ce48decad400c81233befe65d9cb7c10df",
+        "min_l2_norm": 0.9999990419264053,
+        "max_l2_norm": 1.0000009561191876
+      }
+    },
+    "random": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 16,
+        "sha256": "94e84325e297ed00cbaf40cb406272ee473ebe1c82f499b8d15a09df7043b2b6",
+        "min_l2_norm": 1.5650933720305902,
+        "max_l2_norm": 6.778136434204951
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 16,
+        "sha256": "0dacdda0aebc855682313240d4fee68eada41dd8debe5d07dcac155e2ba38cc1",
+        "min_l2_norm": 1.5574429121086484,
+        "max_l2_norm": 6.4868534895452115
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 16,
+        "sha256": "1edf62857cb71ee942caa45b406d27095c45e562e8cae4d6edace463cba84e9e",
+        "min_l2_norm": 1.8382049817543058,
+        "max_l2_norm": 6.279663560154145
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 16,
+        "sha256": "4e1eb21c157e00b060ab8cd9e658497cd470649d159e80ea982442b90e60fd38",
+        "min_l2_norm": 1.7156923626757248,
+        "max_l2_norm": 6.382850547443255
+      }
+    },
+    "ref_g": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 441,
+        "sha256": "eeafd8809da99b6ead1cd45e772d40adce8fd5e3fda9d698c8dc1e58dd764e75",
+        "min_l2_norm": 0.44089116629197184,
+        "max_l2_norm": 7.730270729727409
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 441,
+        "sha256": "49d6a463d9d1ef2dbc792a503eed473cd7f4824ad04bb8b39ecbc778eb9f819a",
+        "min_l2_norm": 0.45738741619871015,
+        "max_l2_norm": 6.349095376930233
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 441,
+        "sha256": "162d1c84389986e36e4c2084d80d01b4fa1c3ecd71b9f25f91e65f36d5b1d301",
+        "min_l2_norm": 0.5258967777058414,
+        "max_l2_norm": 5.796164462830386
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 441,
+        "sha256": "73622365f2239ff2db6b8f21d948d0ed30cfcb7d0b74206a514aedbfa3f06eae",
+        "min_l2_norm": 0.6138918636732263,
+        "max_l2_norm": 5.481289664332151
+      }
+    },
+    "ref_g_fff": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 569,
+        "sha256": "bfff4e758666dd667538a62087cd90023df136f2c6f55afc03f1d3a88e1605da",
+        "min_l2_norm": 0.534179160023673,
+        "max_l2_norm": 7.758092995094156
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 569,
+        "sha256": "f53669c0fbe2ed4c3213f0901d84422dc599ba47c1118ea1aebd8ded0aeeaa9e",
+        "min_l2_norm": 0.575579964086809,
+        "max_l2_norm": 6.368690599630173
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 569,
+        "sha256": "0ba5407538e6c9a16e1bc0fb75bc3381548b2785c799a5f2f8082927582046dc",
+        "min_l2_norm": 0.6353627993635625,
+        "max_l2_norm": 5.826338599536923
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 569,
+        "sha256": "812e230be7b9c62f7054ee89fb68ff94738198c718b7389af5c8a2c48293eed0",
+        "min_l2_norm": 0.7186747231707981,
+        "max_l2_norm": 5.495638450643114
+      }
+    },
+    "ref_x": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 505,
+        "sha256": "31f02a570187728d2c4c2c76b72541dded12808ce4fcee8ed3d337e516e5f962",
+        "min_l2_norm": 0.6121373354448725,
+        "max_l2_norm": 7.803628826983661
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 505,
+        "sha256": "9e0dd83e140d382149675d0cac6b4051c9090538e76722a234b95e13f81b7c79",
+        "min_l2_norm": 0.6578648091704228,
+        "max_l2_norm": 6.419906442035187
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 505,
+        "sha256": "fdcc672282f9caf12a34a7af1a84b18742529ee18bea836308975edea0339c9d",
+        "min_l2_norm": 0.7027039010542241,
+        "max_l2_norm": 5.894301127254402
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 505,
+        "sha256": "b6e8f5ce331a820f65ae906164d0c6482360d869382eb42a21ab1dc59c333130",
+        "min_l2_norm": 0.8368986200307791,
+        "max_l2_norm": 5.541814811419953
+      }
+    },
+    "ref_x_f": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 505,
+        "sha256": "ee2a929a5f1e26250721306c579cff4dc7bd588ac6883e0cd42c9e441ea5cf65",
+        "min_l2_norm": 0.5400102995674689,
+        "max_l2_norm": 7.755451705422508
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 505,
+        "sha256": "cba3e7ace9ff43d1be52ff0d124151c64860e45a486edcc4164b1ddf1a377fb1",
+        "min_l2_norm": 0.5782113065893387,
+        "max_l2_norm": 6.38181966083777
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 505,
+        "sha256": "5329459c2b98ae20c04c1e4aa9eb0ca1debd456c5e26da5012509203a64927de",
+        "min_l2_norm": 0.6371097507627003,
+        "max_l2_norm": 5.830352434888982
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 505,
+        "sha256": "338ddf62310c5c14f42455627b98f1158409455cfd96c34f23f457f244ad61ce",
+        "min_l2_norm": 0.7247623869886284,
+        "max_l2_norm": 5.513308747402893
+      }
+    },
+    "ref_xm": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 761,
+        "sha256": "e641e9073b1f104e5344d0a355cdd22d706d3bb41f61803dceae1d23237bc7f0",
+        "min_l2_norm": 0.6138736632795844,
+        "max_l2_norm": 7.796373156408662
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 761,
+        "sha256": "7069ce9ee83a7d7cf0f892f51023fdcdf6074061a0ff6554fe253c713a51119b",
+        "min_l2_norm": 0.6556267617786856,
+        "max_l2_norm": 6.411489178409359
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 761,
+        "sha256": "82ff20d52ea896b5c1c4307234f7424c3ab419a47a2e98f9172b4b56c961d434",
+        "min_l2_norm": 0.7029003058817517,
+        "max_l2_norm": 5.885044135304428
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 761,
+        "sha256": "ef9693c7b1d14fc1fba9e3e5e15feb37ade757e3561d9f1a64920bc262f6190e",
+        "min_l2_norm": 0.8379864575389192,
+        "max_l2_norm": 5.541942239118714
+      }
+    },
+    "relation_graph_hybrid": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "0b77fa7cee6e5dc252cc2071d18ec36cd941682e7cfca45096fc64ffbc124d97",
+        "min_l2_norm": 1.2135074393215666,
+        "max_l2_norm": 7.770750322250937
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "2abef9a1e4a74614047411c01631054a853265a8194b9acfe360b647b0c1379d",
+        "min_l2_norm": 1.4777624696799312,
+        "max_l2_norm": 5.770398344815189
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "53623b5ff2ca4757facd67c31ce553bd61235fbffd9250d32bf1aebfbc2bc859",
+        "min_l2_norm": 1.6493455462098843,
+        "max_l2_norm": 5.4898430425824865
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "6e2903ef3d4fb0c5977ad624f226aeccc96ca5a6f2c1e8a1a27069c7ead5fa4b",
+        "min_l2_norm": 1.9094033315166419,
+        "max_l2_norm": 5.492250000886894
+      }
+    },
+    "temporal_cca_tuned": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "896c9baaa6dab67ae7e1281b9d58135906d6efaaf67d72d0b28f63e6f5d28950",
+        "min_l2_norm": 2.5386496639613454,
+        "max_l2_norm": 30.948817005163257
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "7ef119206924994b8d190276174baddbd062720b4cef044dce3d7fe77c32eb74",
+        "min_l2_norm": 2.460660999992211,
+        "max_l2_norm": 25.45185001339644
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "138ca373aef3fa01a100c1298daf0f39732c50aa594a84eaaa5e5d578c727cbc",
+        "min_l2_norm": 2.6924112610641755,
+        "max_l2_norm": 23.225087223463895
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "e3ba36e4e3e21081e645ba743d3e0fbfece573f1a760837a40ca7fbbbe6545a2",
+        "min_l2_norm": 3.1157711541329123,
+        "max_l2_norm": 21.96667676596521
+      }
+    },
+    "temporal_dae": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "8ef888c299234dc2283dbb147be896dd8c1d6c4d9090bd2bace5a61ffb01fe55",
+        "min_l2_norm": 2.5347581822719816,
+        "max_l2_norm": 30.946353781446597
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "545299631ad06a1841681c3129561910fe0ea8b0e715ccb04a316c05d5c1e3f2",
+        "min_l2_norm": 2.4745765196368366,
+        "max_l2_norm": 25.44394899771686
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "3b00fe823dd782d6fe2da02a0797e6f0994acc69e447928510d30279032b57c2",
+        "min_l2_norm": 2.626804907233799,
+        "max_l2_norm": 23.216396421458498
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "80af4feed71a30cdaa824223a84ed9fab4cee0e7b10c07b3c6d55bd7706d306f",
+        "min_l2_norm": 3.081048982751632,
+        "max_l2_norm": 21.94695512505344
+      }
+    },
+    "temporal_encoder": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "7a60962be89739f60f290da65a775463fafca8498b87496573011aeebaf41ddf",
+        "min_l2_norm": 1.4041584261263762,
+        "max_l2_norm": 15.497365344354801
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "29c41a80f0096245bca5710e149a436ec8fe070f75c1f95328ea3cecdf56b19b",
+        "min_l2_norm": 1.478217106527665,
+        "max_l2_norm": 12.756839584406352
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "15ebc64e6a50d1f7ee81bdfda076b87076235f32cc9b393674d9cf9429afefd5",
+        "min_l2_norm": 1.4662174635528171,
+        "max_l2_norm": 11.655891073042383
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "9b3c614c5e55a1d77e52b2021e305e435bb703372ef11be1d58f87ec38d3ee79",
+        "min_l2_norm": 1.708515173113121,
+        "max_l2_norm": 10.939046710178275
+      }
+    },
+    "temporal_encoder_tuned": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 384,
+        "sha256": "f1a48b9dada238b79ad4a06ce61f8f830bde21b4b1cce806f9ba161b34fcfd90",
+        "min_l2_norm": 2.352462167078095,
+        "max_l2_norm": 23.258146007709698
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 384,
+        "sha256": "0601c082adbdbb9d66ec14a274c743af5c79011349d609c4fe93ab7252cb28ce",
+        "min_l2_norm": 2.21936955201336,
+        "max_l2_norm": 19.147286059960592
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 384,
+        "sha256": "0d6b280f6418b0115c606aae0fa6f429a784c01382288fd03bf8aba713de929c",
+        "min_l2_norm": 2.377149615318305,
+        "max_l2_norm": 17.473112448125217
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 384,
+        "sha256": "2f7acc12a94d2b5f3c4383ce16a4a437849dcf317cd4aa4f77acb87c19f9f307",
+        "min_l2_norm": 2.7058856202160917,
+        "max_l2_norm": 16.51703109882947
+      }
+    },
+    "temporal_stable_hybrid": {
+      "train": {
+        "hosts": 6453,
+        "dimensions": 441,
+        "sha256": "b815d3100a4c92ae99715de054d3b2a6426827d2d0539000f5af9e3c14d02103",
+        "min_l2_norm": 0.7426159148469094,
+        "max_l2_norm": 10.308378890489236
+      },
+      "test": {
+        "hosts": 4380,
+        "dimensions": 441,
+        "sha256": "c17017190f43564b0f86a02e415b86e7e2aa3c1d2051632dd127337b973d6f0b",
+        "min_l2_norm": 0.9616480915373724,
+        "max_l2_norm": 10.960314678037582
+      },
+      "test_day89": {
+        "hosts": 3138,
+        "dimensions": 441,
+        "sha256": "565813237723789fe7ffa134d547fc51eefa26b91604b6eb1e4ef30d34cc59e7",
+        "min_l2_norm": 1.18148224177355,
+        "max_l2_norm": 11.006862268147183
+      },
+      "test_day90": {
+        "hosts": 2102,
+        "dimensions": 441,
+        "sha256": "e2dc0bdb754db54fb476686f051abfa7a971bb3300dc63290b80850ff21fa420",
+        "min_l2_norm": 1.1945548229029723,
+        "max_l2_norm": 11.029636397399024
+      }
+    }
+  },
+  "checks": [
+    "sha256",
+    "unique_nonempty_host_ids",
+    "frozen_cohort_and_row_order",
+    "coordinate_order",
+    "dimensions",
+    "finite_coordinates",
+    "positive_finite_l2_norms"
+  ],
+  "sql_roundtrip": {
+    "backend": "SQLite via SQLAlchemy JSON",
+    "rows": 6453,
+    "coordinates_exact": true,
+    "owner_isolation": true,
+    "checksum_verified_on_read": true
+  },
+  "model_count": 26,
+  "matrix_count": 104,
+  "host_vector_rows": 417898
+}

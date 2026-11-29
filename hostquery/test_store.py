@@ -78,6 +78,18 @@ def test_vectors_csv_bom_semicolon_and_order(tmp_path):
     assert opened.provenance["embeddings_sha256"] == sha256_file(path)
 
 
+@pytest.mark.parametrize("ids,vectors,norms", [
+    (["a", "b"], [[3, 4], [0, 2]], [1, 1]),
+    (["a", "b"], [[3, 4], [0, 2]], [[5], [2]]),
+    (["", "b"], [[3, 4], [0, 2]], [5, 2]),
+    (["a", "b"], [[], []], [1, 1]),
+])
+def test_stored_vectors_reject_corrupt_norms_ids_and_dimensions(ids, vectors, norms):
+    with pytest.raises(HostQueryError):
+        Dataset(ids=ids, vectors=vectors, norms=norms, kind="vectors", stats={},
+                feature_names=[None, None], feature_kinds=["embedding_coordinate"] * 2)
+
+
 def test_reordered_embeddings_are_read_in_the_same_order_by_both_loaders(tmp_path):
     """`emb_1,emb_0` не должен превращать файл в другой набор при другом загрузчике."""
     path = tmp_path / "reordered.csv"

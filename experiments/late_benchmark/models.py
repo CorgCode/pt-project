@@ -97,11 +97,11 @@ def instantiate(name):
     raise ValueError(f"no source-only model adapter for {name}")
 
 
-def load_model(name, work=WORK):
+def load_model(name, work=WORK, *, checkpoint=None):
     sys.path.insert(0, str(ROOT / "scoreboard"))
     if name == "multiday_codebook":
         archived_source(work)
-        checkpoint = ROOT / "PT_PROJECT_ML/fingerprint_codebook_recent/final/model.pkl"
+        checkpoint = Path(checkpoint) if checkpoint is not None else ROOT / "PT_PROJECT_ML/fingerprint_codebook_recent/final/model.pkl"
         if _sha256(checkpoint) != parameters(name)["checkpoint_sha256"]:
             raise ValueError("the codebook checkpoint differs from the published SHA-256")
         with checkpoint.open("rb") as stream:

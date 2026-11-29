@@ -164,6 +164,32 @@ window.createCorgWorkflow = function (context) {
     out.add('h2', 'Ближайшие по всем координатам');
     out.table(['Устройство', 'Косинусное сходство'], c.nearest().slice(0, 10).map(n => [n.host.id, n.score.toFixed(4)]));
     out.add('p', `Сравниваемая пара: ${host.id} и ${c.comparator.id}. Сходство: ${c.math.cosine(host, c.comparator).toFixed(4)}.`);
+    const evidence = c.math.explainPair(c.state, host.id, c.comparator.id);
+    if (evidence.model) out.add('p', `Модель: ${evidence.model.method}. Версия: ${evidence.model.model_version}.`);
+    if (evidence.modelBlocks) {
+      out.add('h2', 'Вклады блоков ТОП-модели в косинус');
+      out.table(['Блок', 'Вклад'], evidence.modelBlocks.map(block => [block.label, block.contribution.toFixed(4)]));
+      out.add('p', 'Сумма вкладов равна близости пары. Это не проценты и не вклады отдельных полей трафика.');
+    }
+    out.add('h2', 'Сетевые сходства и различия');
+    out.add('p', evidence.note);
+    const percent = value => value === null ? 'Нет данных' : `${(value * 100).toFixed(1)}%`;
+    if (evidence.available) {
+      out.table(['Характеристика', evidence.a, evidence.b, 'Различие', 'Сравнение'], evidence.features.map(f => [f.label,
+        f.unit === 'share' ? percent(f.a) : f.a, f.unit === 'share' ? percent(f.b) : f.b,
+        f.unit === 'share' ? `${(f.difference * 100).toFixed(1)} п.п.` : percent(f.difference),
+        {similar:'Похожи',different:'Отличаются',no_evidence:'Общие нули'}[f.relation]]));
+      out.add('p', 'Различие чисел = |A−B| / max(A,B); для долей — абсолютная разница. Порог сходства — 10% или 10 п.п.; общие нули не являются свидетельством сходства.');
+      if (!evidence.responseBytes || !evidence.responsePackets) out.add('p', 'Отсутствующие ответные счётчики не восстановлены; соответствующие объёмы учитывают направление src → dst.');
+      for (const distribution of evidence.distributions) {
+        out.add('h3', distribution.label);
+        out.add('p', `Различие распределений: ${percent(distribution.distance)}. 0% — одинаковые доли, 100% — нет общих значений.`);
+        out.table(['Значение', evidence.a, evidence.b], distribution.shares.map(row => [row.value, percent(row.a), percent(row.b)]));
+      }
+      out.add('p', `Общие собеседники: ${evidence.contacts.common.join(', ') || 'Нет'}. Совпадение по Жаккару: ${percent(evidence.contacts.jaccard)}.`);
+      out.add('p', `Только у ${evidence.a}: ${evidence.contacts.onlyA.join(', ') || 'Нет'}.`);
+      out.add('p', `Только у ${evidence.b}: ${evidence.contacts.onlyB.join(', ') || 'Нет'}.`);
+    } else out.add('p', evidence.reason);
     if (c.state.kind === 'flows') {
       out.add('h2', 'Контакты из исходных записей');
       out.table(['Устройство', 'Записей обмена', 'Байт в обоих направлениях'], c.contacts(c.state, host.id).map(contact => [contact.id, contact.flows, contact.bytes]));

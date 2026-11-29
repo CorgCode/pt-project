@@ -166,8 +166,103 @@ function parseCSV(text) {
     },
     kind: "flows",
     connections:[...links.values()],
+    networkEvidence:networkEvidence(columns,rows),
   };
 }
+// Observable traffic evidence stays separate from the model's embedding axes.
+function networkEvidence(columns, rows) {
+  const index = names => names.map(name => columns.indexOf(name)).find(i => i >= 0) ?? -1;
+  const si = index(['src', 'source', 'src_host']), di = index(['dst', 'target', 'dst_host']);
+  const fields = Object.fromEntries(['bytes', 'packets', 'resp_bytes', 'resp_packets', 'duration', 'proto', 'dst_port'].map(name => [name, columns.indexOf(name)]));
+  const hosts = new Map();
+  const get = id => {
+    if (!hosts.has(id)) hosts.set(id, {outgoing: 0, incoming: 0, sentBytes: 0, receivedBytes: 0,
+      sentPackets: 0, receivedPackets: 0, duration: 0, durations: 0, peers: new Set(),
+      protocols: new Map(), servicesOut: new Map(), servicesIn: new Map(), missing: new Set()});
+    return hosts.get(id);
+  };
+  const addCategory = (counts, value) => { if (value) counts.set(value, (counts.get(value) || 0) + 1); };
+  for (const row of rows) {
+    const a = get(row[si]), b = get(row[di]);
+    if (row[si] === row[di]) continue;
+    a.outgoing++; b.incoming++; a.peers.add(row[di]); b.peers.add(row[si]);
+    const number = name => {
+      const i = fields[name];
+      if (i < 0 || row[i] === '') return null;
+      const value = Number(row[i]);
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    for (const [field, sent, received] of [['bytes', 'sentBytes', 'receivedBytes'], ['packets', 'sentPackets', 'receivedPackets']]) {
+      const forward = number(field), response = number('resp_' + field);
+      if (forward === null) { a.missing.add(sent); b.missing.add(received); }
+      else { a[sent] += forward; b[received] += forward; }
+      if (fields['resp_' + field] >= 0) {
+        if (response === null) { a.missing.add(received); b.missing.add(sent); }
+        else { a[received] += response; b[sent] += response; }
+      }
+    }
+    const duration = number('duration');
+    for (const host of [a, b]) {
+      if (duration === null) host.missing.add('duration');
+      else { host.duration += duration; host.durations++; }
+      if (fields.proto < 0 || !row[fields.proto]) host.missing.add('protocols');
+      else addCategory(host.protocols, row[fields.proto]);
+    }
+    if (fields.dst_port < 0 || !row[fields.dst_port]) { a.missing.add('servicesOut'); b.missing.add('servicesIn'); }
+    else { addCategory(a.servicesOut, row[fields.dst_port]); addCategory(b.servicesIn, row[fields.dst_port]); }
+  }
+  return {hosts, responseBytes: fields.resp_bytes >= 0, responsePackets: fields.resp_packets >= 0};
+}
+
+function explainPair(data, first, second) {
+  if (first === second) throw Error('Выберите два разных устройства.');
+  const a = data.dataset.find(h => h.id === first), b = data.dataset.find(h => h.id === second);
+  if (!a || !b) throw Error('Устройство отсутствует в наборе.');
+  const result = {a: first, b: second, cosine: cosine(a, b), model: data.model || null,
+    available: false, note: 'Наблюдаемые характеристики трафика; не вклады признаков в решение модели.'};
+  if (data.model?.method === 'multiday_codebook_plus' && a.v.length === 1024 && b.v.length === 1024) {
+    result.modelBlocks = [[0,896,'Базовый профиль multiday_codebook'],[896,960,'Голова новых собеседников'],[960,1024,'Граф связей']]
+      .map(([start,end,label]) => ({label,start,end,contribution:a.v.slice(start,end).reduce((sum,value,i)=>sum+(value/a.norm)*(b.v[start+i]/b.norm),0)}));
+  }
+  const evidence = (data.raw || data).networkEvidence;
+  if (!evidence) return {...result, reason: 'В наборе есть только векторы. Для сетевого объяснения нужны записи трафика того же окна.'};
+  const left = evidence.hosts.get(first), right = evidence.hosts.get(second);
+  if (!left || !right || !left.outgoing && !left.incoming || !right.outgoing && !right.incoming)
+    return {...result, reason: 'Для одного из устройств нет обмена с другими устройствами в этом окне.'};
+  const features = [];
+  const add = (key, label, x, y, unit = 'count') => {
+    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const difference = unit === 'share' ? Math.abs(x - y) : Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y), 1e-12);
+    features.push({key, label, a: x, b: y, unit, difference, comparable: true,
+      relation: difference > .1 ? 'different' : x > 0 && y > 0 ? 'similar' : 'no_evidence'});
+  };
+  for (const [key, label, unit] of [
+    ['outgoing', 'Исходящие потоки', 'count'], ['incoming', 'Входящие потоки', 'count'],
+    ['sentBytes', 'Отправлено байт', 'bytes'], ['receivedBytes', 'Получено байт', 'bytes'],
+    ['sentPackets', 'Отправлено пакетов', 'count'], ['receivedPackets', 'Получено пакетов', 'count']])
+    add(key, label, left.missing.has(key) ? null : left[key], right.missing.has(key) ? null : right[key], unit);
+  add('peers', 'Уникальные собеседники', left.peers.size, right.peers.size);
+  add('initiatorShare', 'Доля исходящих потоков', left.outgoing / (left.outgoing + left.incoming), right.outgoing / (right.outgoing + right.incoming), 'share');
+  add('duration', 'Средняя длительность (ед. источника)', left.missing.has('duration') || !left.durations ? null : left.duration / left.durations,
+    right.missing.has('duration') || !right.durations ? null : right.duration / right.durations, 'duration');
+  const distributions = [];
+  for (const [key, label] of [['protocols', 'Протоколы'], ['servicesOut', 'Порты назначения исходящих потоков'], ['servicesIn', 'Порты назначения входящих потоков']]) {
+    const x = left[key], y = right[key], nx = [...x.values()].reduce((s, n) => s + n, 0), ny = [...y.values()].reduce((s, n) => s + n, 0);
+    const shares = [...new Set([...x.keys(), ...y.keys()])].sort().map(value => ({value,
+      a: nx && !left.missing.has(key) ? (x.get(value) || 0) / nx : null, b: ny && !right.missing.has(key) ? (y.get(value) || 0) / ny : null,
+      countA: x.get(value) || 0, countB: y.get(value) || 0}));
+    const distance = nx && ny && !left.missing.has(key) && !right.missing.has(key) ? shares.reduce((s, item) => s + Math.abs(item.a - item.b), 0) / 2 : null;
+    distributions.push({key, label, shares, distance, relation: distance === null ? 'no_evidence' : distance <= .1 ? 'similar' : 'different'});
+  }
+  const common = [...left.peers].filter(id => right.peers.has(id)).sort();
+  const onlyA = [...left.peers].filter(id => !right.peers.has(id)).sort(), onlyB = [...right.peers].filter(id => !left.peers.has(id)).sort();
+  return {...result, available: true, features, distributions,
+    similarities: features.filter(f => f.relation === 'similar').sort((a, b) => a.difference - b.difference),
+    differences: features.filter(f => f.relation === 'different').sort((a, b) => b.difference - a.difference),
+    contacts: {common, onlyA, onlyB, jaccard: common.length / new Set([...left.peers, ...right.peers]).size},
+    responseBytes: evidence.responseBytes, responsePackets: evidence.responsePackets};
+}
+
 function project(dataset) {
   const n = dataset.length,
     d = dataset[0].v.length,
@@ -242,5 +337,5 @@ function compareWindows(before,after,k=3){
  const oldIds=new Set(old.map(h=>h.id)),newIds=new Set(fresh.map(h=>h.id));
  return {changes,newHosts:[...newIds].filter(id=>!oldIds.has(id)),missingHosts:[...oldIds].filter(id=>!newIds.has(id)),kind:before.kind};
 }
-window.PTLab={parseCSV,project,cosine,group,compareWindows};
+window.PTLab={parseCSV,project,cosine,group,compareWindows,explainPair};
 })();

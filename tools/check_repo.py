@@ -64,8 +64,30 @@ def link_errors(root: Path, documents=DOCUMENTS) -> list[str]:
     return errors
 
 
+def embedding_audit_errors(root: Path) -> list[str]:
+    try:
+        benchmark = root / "scoreboard/benchmark.json"
+        record = json.loads(benchmark.read_text())
+        audit = json.loads((root / "scoreboard/embedding_audit.json").read_text())
+        if audit["benchmark_sha256"] != hashlib.sha256(benchmark.read_bytes()).hexdigest():
+            raise ValueError("аудит векторов относится к другой версии бенчмарка")
+        methods = {name: row["training"] for name, row in record["model_status"].items() if row["status"] == "trained"}
+        if set(audit["models"]) != set(methods):
+            raise ValueError("аудит покрывает не все переоценённые методы")
+        windows = {"train", *record["protocol"]["test_days"]}
+        for method, training in methods.items():
+            rows = audit["models"][method]
+            if (set(rows) != windows or rows["train"]["sha256"] != training["source_sha256"]
+                    or any(row["dimensions"] != training["dim"] for row in rows.values())):
+                raise ValueError(f"{method}: аудит не совпадает с происхождением модели")
+        return []
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        return [f"аудит эмбеддингов: {error}"]
+
+
 def main() -> int:
     errors, legacy = reference_errors(ROOT)
+    errors += embedding_audit_errors(ROOT)
     tracked = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT,
                              capture_output=True, check=True).stdout.decode().split("\0")
     documents = set(DOCUMENTS) | {p for p in tracked if p.endswith(".md") and (ROOT / p).is_file()}
