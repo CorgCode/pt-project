@@ -20,6 +20,16 @@ PUBLISHED_METRICS = (*REQUIRED, *scoreboard.EXTRA)
 ADAPTER_FUNCTIONS = {"_score_window", "score", "combine_windows", "_train_file", "_mean", "test_windows", "window_file", "_inputs"}
 
 
+def _canonical_ast(node):
+    """Ignore empty optional AST fields added by newer Python parsers."""
+    if isinstance(node, ast.AST):
+        return [type(node).__name__, [[key, _canonical_ast(value)]
+                for key, value in ast.iter_fields(node) if value is not None and value != []]]
+    if isinstance(node, list):
+        return [_canonical_ast(value) for value in node]
+    return node
+
+
 def adapter_sha256(source=None):
     """Hash scoring glue, independently of Markdown rendering and comments."""
     source = source if source is not None else Path(submit.__file__).read_text()
@@ -27,7 +37,8 @@ def adapter_sha256(source=None):
     nodes = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ADAPTER_FUNCTIONS]
     if {node.name for node in nodes} != ADAPTER_FUNCTIONS:
         raise ValueError("scoring adapter functions are missing")
-    return hashlib.sha256(ast.dump(ast.Module(body=nodes, type_ignores=[]), include_attributes=False).encode()).hexdigest()
+    canonical = _canonical_ast(ast.Module(body=nodes, type_ignores=[]))
+    return hashlib.sha256(json.dumps(canonical, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
 
 def cache_matches(cached, inputs, training, evaluator_sha256, seed, n_bootstrap, validation_files, adapter):

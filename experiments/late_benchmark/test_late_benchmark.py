@@ -425,6 +425,20 @@ def test_adapter_signature_ignores_rendering_but_detects_scoring_changes():
         'def combine_windows(per: dict[str, dict]) -> dict:\n    raise RuntimeError("changed scoring")'))
 
 
+def test_adapter_signature_ignores_empty_fields_added_by_new_python_versions():
+    import ast
+    from experiments.late_benchmark.evaluate import _canonical_ast
+    tree = ast.parse("def score(x):\n    return x + 1\n")
+    before = _canonical_ast(tree)
+    function = tree.body[0]
+    function.type_params = []
+    if "type_params" not in function._fields:
+        function._fields = (*function._fields, "type_params")
+    assert _canonical_ast(tree) == before
+    function.body[0].value.right.value = 2
+    assert _canonical_ast(tree) != before
+
+
 def test_whole_publication_rolls_back_after_late_rename_failure(tmp_path,monkeypatch):
     from experiments.late_benchmark.publish import promote
     stage,board=tmp_path/'stage',tmp_path/'board'
