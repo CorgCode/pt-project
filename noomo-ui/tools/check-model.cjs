@@ -17,7 +17,7 @@ async function check(){
  const js=fs.readFileSync(path.join(root,'model/model.js'),'utf8');assert(!d.querySelector('script[src*="ScrollTrigger"]'));
  assert(d.querySelector('a[href="https://scikit-learn.org/stable/modules/neural_networks_supervised.html"]'),'source of the diagram is credited');
  const evidence=JSON.parse(fs.readFileSync(path.join(root,'model/assets/evidence.json'),'utf8'));
- const scoreboard=fs.readFileSync(path.join(root,'../scoreboard/README.md'));
+ const scoreboard=fs.readFileSync(path.join(root,'..',evidence.source));
  assert.equal(evidence.source_sha256,crypto.createHash('sha256').update(scoreboard).digest('hex'));
  assert.deepEqual(evidence.models.map(m=>m.score),[56.5,64.9,70]);assert.deepEqual(evidence.vector_parts,[896,64,64]);assert.equal(evidence.ranking.length,[...scoreboard.toString().matchAll(/^\| \d+ \|/gm)].length);assert.equal(evidence.ranking[0].id,'multiday_codebook_plus');assert.equal(evidence.ranking[0].score,70);
  // Browser autoplay rejection and a subsequent user toggle must both be handled.

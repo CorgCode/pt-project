@@ -467,6 +467,14 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=None,
                     help="сколько процессов (по умолчанию — по ядрам и памяти: на M2 с 8 ГБ и часе train — 2 на обучение, 4 на оценку)")
     a = ap.parse_args()
+    publication = BOARD / "benchmark.json"
+    if publication.exists() and json.loads(publication.read_text()).get("benchmark_id"):
+        if a.all and not (a.submission or a.builtin or a.force):
+            from experiments.late_benchmark.validate_publication import run
+            run(BOARD)
+            return
+        ap.error("The active scoreboard uses a frozen late-window protocol. "
+                 "Use experiments.late_benchmark.run for new evaluations; historical CSVs cannot be scored here.")
     from pipeline import speed
     if a.builtin:
         builtin(a.builtin, jobs=a.jobs or speed.default_jobs(gb_per_job=_train_gb(processed_dir())), force=a.force)

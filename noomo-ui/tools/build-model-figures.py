@@ -11,7 +11,7 @@ from matplotlib.font_manager import FontProperties
 
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'noomo-ui/model/assets';OUT.mkdir(exist_ok=True)
-SOURCE=ROOT/'scoreboard/README.md'
+SOURCE=ROOT/'noomo-ui/model/reference/scoreboard-days14-16.md'
 FONT=FontProperties(fname=str(ROOT/'noomo-ui/fonts/onest-400.ttf'))
 BOLD=FontProperties(fname=str(ROOT/'noomo-ui/fonts/onest-600.ttf'))
 INK='#181520';MUTED='#626671';LINE='#9da5b8';PAPER='#c9d2e7';ACCENT='#8231fe';SOFT='#e5e8f1'
@@ -28,7 +28,7 @@ for key,name in zip(IDS,NAMES):
  dayline=next(l for l in text.splitlines() if l.startswith(f'| `{key}` |'))
  days=[number(x) for x in dayline.strip('|').split('|')[1:4]]
  records.append({'id':key,'name':name,'score':number(score),'interval':[float(ci[1]),float(ci[2])],'days':days,'dimensions':int(row[4]),'neighbors':number(row[5]),'links':number(row[6]),'partners':number(row[7]),'identity':number(row[9])})
-evidence={'source':'scoreboard/README.md','source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(),'models':records,'vector_parts':[896,64,64],'train_days':[2,12],'validation_days':[13,13],'test_days':[14,16]}
+evidence={'source':str(SOURCE.relative_to(ROOT)),'source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(),'models':records,'vector_parts':[896,64,64],'train_days':[2,12],'validation_days':[13,13],'test_days':[14,16]}
 
 def txt(ax,x,y,s,size=12,bold=False,ha='center',color=INK,**kw):
  return ax.text(x,y,s,fontproperties=BOLD if bold else FONT,fontsize=size,ha=ha,va='center',color=color,**kw)
@@ -121,7 +121,7 @@ def scores(mobile):
   if mobile:ax.text(0,y+.25,label,fontproperties=FONT,fontsize=10,ha='left',color=INK)
   else:ax.text(-3,y,label,fontproperties=FONT,fontsize=11,ha='right',va='center')
   ax.text(101,y,f"{r['score']:.1f}".replace('.',','),fontproperties=BOLD,fontsize=11,va='center',ha='left',clip_on=False)
- save(fig,'score-comparison',mobile,'Общий балл и 95% интервалы','Шкала 0–100. Источник: scoreboard/README.md. Временной кодировщик 56,5; история 64,9; plus 70,0. Усики — указанные в таблице 95% интервалы.')
+ save(fig,'score-comparison',mobile,'Общий балл и 95% интервалы','Шкала 0–100. Источник: историческая таблица дней 14–16. Временной кодировщик 56,5; история 64,9; plus 70,0. Усики — указанные в таблице 95% интервалы.')
 
 def days(mobile):
  fig,ax=plt.subplots(figsize=(3.2 if mobile else 7.6,4.8 if mobile else 4.2));fig.subplots_adjust(left=.16 if mobile else .09,right=.95,top=.92,bottom=.37 if mobile else .23)
@@ -222,7 +222,7 @@ def ranking(mobile):
   label=key if len(key)<26 else key.replace('behavioral_dae_consistency','behavioral_dae + consistency')
   ax.text(0 if mobile else -3,y+.26 if mobile else y,label,fontproperties=FONT,fontsize=7.8 if mobile else 10,ha='left' if mobile else 'right',va='center')
   ax.text(101,y,str(score).replace('.',','),fontproperties=BOLD,fontsize=9 if mobile else 10,va='center',clip_on=False)
- save(fig,'all-methods',mobile,'Методы из таблицы проекта','Общие баллы переписаны программно из scoreboard/README.md. Сравнение сохраняет ограничения протокола: у многодневных моделей больше обучающей истории.')
+ save(fig,'all-methods',mobile,'Методы из таблицы проекта','Общие баллы переписаны программно из исторической таблицы дней 14–16. Сравнение сохраняет ограничения протокола: у многодневных моделей больше обучающей истории.')
 
 def tradeoff(mobile):
  fig,ax=plt.subplots(figsize=(3.2 if mobile else 8.8,5.2));fig.subplots_adjust(left=.28 if mobile else .12,right=.95,top=.9,bottom=.2)

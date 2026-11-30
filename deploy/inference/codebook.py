@@ -9,16 +9,15 @@ from math import hypot
 from pathlib import Path
 import tempfile
 import tarfile
+import csv as csvlib
 
 import numpy as np
-import pandas as pd
-
-from experiments.late_benchmark.models import clear_window_cache, load_model
 from hostquery.store import dataset_from_csv
 
 
 class Codebook:
     def __init__(self, checkpoint, version, source_archive=None):
+        from experiments.late_benchmark.models import load_model
         self.workspace = tempfile.TemporaryDirectory(prefix="pt-codebook-")
         self.work = Path(self.workspace.name)
         if source_archive is not None:
@@ -34,11 +33,12 @@ class Codebook:
             raise ValueError("Expected flow records")
         if set(raw.ids) - set(self.hosts):
             raise ValueError("The frozen model only supports hosts in its source cohort")
+        required = {"src", "dst", "ts", "duration", "bytes", "packets", "resp_bytes", "resp_packets", "proto", "dst_port"}
+        if not required <= set(next(csvlib.reader(io.StringIO(csv)), [])):
+            raise ValueError("Full NetFlow fields required by the trained model")
+        import pandas as pd
         flows = pd.read_csv(io.StringIO(csv), dtype={
             name: "string" for name in ("src", "dst", "proto", "src_port", "dst_port")})
-        required = {"src", "dst", "ts", "duration", "bytes", "packets", "resp_bytes", "resp_packets", "proto", "dst_port"}
-        if not required <= set(flows):
-            raise ValueError("Full NetFlow fields required by the trained model")
         for column in required - {"src", "dst", "proto", "dst_port"}:
             flows[column] = pd.to_numeric(flows[column], errors="raise")
             if not np.isfinite(flows[column]).all() or (flows[column] < 0).any():
@@ -48,6 +48,7 @@ class Codebook:
         return flows, raw.ids, start, end
 
     def infer(self, prepared):
+        from experiments.late_benchmark.models import clear_window_cache
         flows, hosts, start, end = prepared
         with tempfile.TemporaryDirectory(dir=self.work) as directory:
             root = Path(directory)
