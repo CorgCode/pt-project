@@ -1,0 +1,59 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
+const real = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../model/assets/leader-day90-pair.json'), 'utf8'));
+
+for (const width of [375, 1440]) test(`real model SHAP and protocol comparison at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/demo/');
+  const root = page.locator('#model-attribution');
+  await root.getByRole('button', { name: /Разобрать реальную пару LANL/ }).click();
+  await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
+  await expect(root).toContainText('multiday_codebook');
+  await expect(root).toContainText('1 из 117');
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,4153/);
+  await expect(root).toContainText('265');
+  await expect(root).toContainText(/1\s?455/);
+  const axisSize = await root.locator('.pair-axis').first().evaluate(node =>
+    parseFloat(getComputedStyle(node).fontSize) * node.getScreenCTM().a);
+  expect(axisSize).toBeGreaterThanOrEqual(11);
+  await root.getByLabel('Показатель исходящего трафика').selectOption('sent_bytes');
+  await expect(root.getByLabel('Показатель исходящего трафика')).toHaveValue('sent_bytes');
+  await expect(page.locator('.lab-comparison')).toHaveClass(/model-based/);
+  await expect(page.locator('#lab-features-chart')).toBeHidden();
+  const state = await page.evaluate(() => ({
+    model: window.__ptLabState.model.method,
+    selected: window.__ptLabState.selected.id,
+    vector: window.__ptLabState.selected.v,
+  }));
+  expect(state.model).toBe('multiday_codebook');
+  expect(state.selected).toBe(real.a);
+  expect(state.vector).toEqual(real.embeddings.find(row => row.id === real.a).v);
+  await root.getByLabel('Величина для SHAP-объяснения').selectOption('nearest_margin');
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,0025/);
+  await expect(root).toContainText(real.runner);
+  const download = page.waitForEvent('download');
+  await root.getByRole('button', { name: /Сохранить объяснение JSON/ }).click();
+  const artifact = await download;
+  const saved = JSON.parse(fs.readFileSync(await artifact.path(), 'utf8'));
+  expect(saved.sha256).toBe(real.sha256);
+  expect(saved.outputs.nearest_margin.value).toBe(real.outputs.nearest_margin.value);
+  await page.getByLabel('Второе устройство для сравнения').selectOption(real.runner);
+  await expect(root.locator('.pair-result')).toBeHidden();
+  await expect(root).toContainText('нет сохранённого SHAP');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2);
+  expect(overflow).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('invalid SHAP values produce an error instead of a convincing plot', async ({ page }) => {
+  const damaged = structuredClone(real);
+  damaged.outputs.pair_cosine.contributions[0].value += 1;
+  await page.route('**/model/assets/leader-day90-pair.json', route => route.fulfill({ json: damaged }));
+  await page.goto('/demo/');
+  await page.locator('#load-model-explanation').click();
+  await expect(page.locator('#model-attribution [role="status"]')).toContainText('не складываются');
+  await expect(page.locator('#model-attribution .pair-result')).toBeHidden();
+});
