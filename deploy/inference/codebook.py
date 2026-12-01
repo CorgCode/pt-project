@@ -1,7 +1,7 @@
 """The frozen late-benchmark leader; no refitting or query-ID lookup.
 
-This transductive checkpoint supports its training cohort. Unknown endpoints
-can occur as peers, but cannot be requested as query hosts.
+This transductive checkpoint supports its training cohort. CSV endpoints
+outside that cohort are rejected rather than assigned invented embeddings.
 """
 
 import io
@@ -17,7 +17,7 @@ from hostquery.store import dataset_from_csv
 
 class Codebook:
     def __init__(self, checkpoint, version, source_archive=None):
-        from experiments.late_benchmark.models import load_model
+        from experiments.late_benchmark.models import load_model, parameters
         self.workspace = tempfile.TemporaryDirectory(prefix="pt-codebook-")
         self.work = Path(self.workspace.name)
         if source_archive is not None:
@@ -26,6 +26,7 @@ class Codebook:
         self.model = load_model("multiday_codebook", self.work, checkpoint=checkpoint)
         self.hosts = list(self.model.source.index.astype(str))
         self.metadata = {"method": "multiday_codebook", "model_version": version, "dimensions": 896}
+        self.metadata["checkpoint_sha256"] = parameters("multiday_codebook")["checkpoint_sha256"]
 
     def preprocess(self, csv):
         raw = dataset_from_csv(csv)
@@ -39,6 +40,10 @@ class Codebook:
         import pandas as pd
         flows = pd.read_csv(io.StringIO(csv), dtype={
             name: "string" for name in ("src", "dst", "proto", "src_port", "dst_port")})
+        for column in ("src", "dst", "proto", "dst_port"):
+            if flows[column].isna().any() or flows[column].str.strip().eq("").any():
+                raise ValueError("Missing required NetFlow field")
+            flows[column] = flows[column].str.strip()
         for column in required - {"src", "dst", "proto", "dst_port"}:
             flows[column] = pd.to_numeric(flows[column], errors="raise")
             if not np.isfinite(flows[column]).all() or (flows[column] < 0).any():
@@ -78,6 +83,10 @@ class Codebook:
     def validate_output(self, prepared, items):
         if [item["id"] for item in items] != prepared[1]:
             raise ValueError("Output hosts do not match input")
+
+    def explain_pair(self, prepared, first, second, progress=None):
+        from .pair_explanation import explain_pair
+        return explain_pair(self, prepared, first, second, progress=progress)
 
 
 def load(artifacts, version):

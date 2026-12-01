@@ -1,0 +1,80 @@
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("shap")
+
+from deploy.inference.pair_explanation import PairGame, channels, explain_pair, traffic_summary
+
+
+class TrafficEncoder:
+    metadata = {"method": "toy_traffic_encoder", "model_version": "test", "dimensions": 4}
+
+    def __init__(self):
+        self.observations = []
+
+    def infer(self, prepared):
+        flows, hosts, start, end = prepared
+        self.observations.append((flows.copy(), list(hosts), start, end))
+        items = []
+        for host in hosts:
+            rows = traffic_summary(flows, host)
+            vector = [1., rows[0]["flows"], rows[5]["flows"], sum(row["sent_bytes"] for row in rows) / 100.]
+            items.append({"id": host, "v": vector, "norm": float(np.linalg.norm(vector))})
+        return items
+
+
+@pytest.fixture
+def prepared():
+    import io
+    csv = "src,dst,proto,dst_port,bytes,resp_bytes,packets,resp_packets,ts,duration\na,b,6,443,200,40,4,2,1,1\na,d,17,53,30,20,1,1,2,1\nd,a,17,53,40,10,1,1,3,1\nb,d,6,443,100,20,2,1,4,1\nc,d,6,80,10,5,1,1,5,1\nd,c,17,53,30,10,1,1,6,1\n"
+    return pd.read_csv(io.StringIO(csv)), ["a", "b", "c", "d"], 0, 10
+
+
+def test_group_shap_explains_encoder_cosine_and_nearest_margin(prepared):
+    encoder = TrafficEncoder()
+    untouched = prepared[0].copy()
+    result = explain_pair(encoder, prepared, "a", "b", reference="c")
+    pd.testing.assert_frame_equal(prepared[0], untouched)
+    actual = encoder.infer(prepared)
+    unit = {row["id"]: np.asarray(row["v"]) / row["norm"] for row in actual}
+    expected = float(unit["a"] @ unit["b"])
+    assert result["outputs"]["pair_cosine"]["value"] == pytest.approx(expected)
+    runner = result["runner"]
+    assert result["outputs"]["nearest_margin"]["value"] == pytest.approx(expected - unit["a"] @ unit[runner])
+    for output in result["outputs"].values():
+        assert output["base_value"] + sum(row["value"] for row in output["contributions"]) == pytest.approx(output["value"], abs=1e-10)
+        assert abs(output["contributions"][2]["value"]) < 1e-10  # absent ICMP is a dummy player
+    assert any(abs(row["value"]) > .001 for row in result["outputs"]["pair_cosine"]["contributions"])
+    assert all(hosts == prepared[1] and start == 0 and end == 10 for _, hosts, start, end in encoder.observations)
+    assert 1 < result["model_calls"] <= 256
+
+
+def test_masking_keeps_other_traffic_and_source_population_fixed(prepared):
+    game = PairGame(TrafficEncoder(), prepared, "a", "b", reference="c")
+    game.predict(np.zeros((1, 8)))
+    observed, hosts, start, end = game.adapter.observations[-1]
+    context = prepared[0].loc[channels(prepared[0], "a") < 0].reset_index(drop=True)
+    pd.testing.assert_frame_equal(observed.iloc[:len(context)].reset_index(drop=True), context)
+    assert hosts == prepared[1]
+    assert "c" in set(observed.src) | set(observed.dst)  # reference traffic is cloned, not removed
+    with pytest.raises(ValueError):
+        game.predict(np.array([[.5] * 8]))
+
+
+def test_committed_example_is_real_leader_and_locally_additive():
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "noomo-ui/model/assets/leader-day90-pair.json"
+    result = json.loads(path.read_text())
+    assert result["model"]["method"] == "multiday_codebook"
+    assert result["model"]["dimensions"] == 896
+    assert result["model"]["checkpoint_sha256"] == "a1c4bfa15ed0c227aefd981f59b87769aece146efb232da90617e4f561b10211"
+    vectors = {row["id"]: np.asarray(row["v"]) / row["norm"] for row in result["embeddings"]}
+    score = float(vectors[result["a"]] @ vectors[result["b"]])
+    assert result["outputs"]["pair_cosine"]["value"] == pytest.approx(score, abs=1e-10)
+    assert result["rank"] == 1
+    assert result["outputs"]["nearest_margin"]["value"] > 0
+    for output in result["outputs"].values():
+        assert output["base_value"] + sum(row["value"] for row in output["contributions"]) == pytest.approx(output["value"], abs=1e-10)

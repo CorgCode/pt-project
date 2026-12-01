@@ -1,6 +1,7 @@
 FROM docker.io/library/python:3.14-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 ENV PT_MODEL_VERSION=multiday-codebook-v1 PT_MODEL_ADAPTER=deploy.inference.codebook PT_MODEL_DIR=/models
+ENV MPLCONFIGDIR=/tmp/pt-mpl XDG_CACHE_HOME=/tmp/pt-cache NUMBA_CACHE_DIR=/tmp/pt-numba
 WORKDIR /srv/inference
 COPY deploy/inference/requirements.txt deploy/inference/requirements-codebook.txt ./
 RUN pip install --no-cache-dir -r requirements-codebook.txt
