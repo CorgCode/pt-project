@@ -19,7 +19,12 @@ PASSWORD = "example test passphrase"
 
 @pytest.fixture
 def migrated(tmp_path, monkeypatch):
-    url = os.getenv("PT_TEST_DATABASE_URL", f"sqlite:///{tmp_path / 'target.sqlite'}")
+    url = os.getenv("PT_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("SQL integration requires PT_TEST_DATABASE_URL pointing to PostgreSQL")
+    from sqlalchemy.engine import make_url
+    if make_url(url).get_backend_name() != "postgresql":
+        pytest.fail("SQL integration must run against PostgreSQL")
     secret = tmp_path / "db-url"
     secret.write_text(url)
     monkeypatch.setenv("PT_DATABASE_URL_FILE", str(secret))
