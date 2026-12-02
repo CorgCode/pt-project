@@ -22,9 +22,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 
-from hostquery import anomaly, explain, groups, schema, similar, temporal
+from hostquery import analytics, anomaly, explain, groups, schema, similar, temporal
 from hostquery.errors import HostQueryError
-from hostquery.store import RunStore, open_dataset
+from hostquery.store import Dataset, RunStore, open_dataset
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SECURITY_HEADERS = {
@@ -42,6 +42,8 @@ ENDPOINTS = [
     "/api/lab/group?n=6&group=0&method=NAME",
     "/api/lab/pair?a=ID&b=ID&method=NAME",
     "/api/lab/changes?k=3&alignment=none",
+    "/api/lab/clusters?min_cluster_size=5&min_samples=5&metric=cosine&method=NAME",
+    "/api/lab/transitions?min_cluster_size=5&min_samples=5&metric=cosine&method=NAME",
     "/api/lab/outliers?k=10&method=NAME",
     "/api/lab/openapi.json",
 ]
@@ -275,6 +277,71 @@ class OutliersResponse(Envelope):
     warnings: list[str] = Field(default_factory=list)
 
 
+class ClusterItem(ApiModel):
+    id: str
+    cluster: int
+
+
+class ClustersResponse(Envelope):
+    algorithm: str
+    metric: str
+    min_cluster_size: int
+    min_samples: int | None = None
+    seed: int
+    n_hosts: int
+    n_clusters: int
+    n_noise: int
+    noise_fraction: float
+    clustered_fraction: float
+    sizes: list[int]
+    labels: list[int]
+    items: list[ClusterItem]
+    profiles: list[GroupProfile]
+    projection: list[ProjectionPoint] | None = None
+    silhouette: float | None = None
+    davies_bouldin: float | None = None
+    random_baseline: dict[str, Any]
+    delta_silhouette_vs_random: float | None = None
+    delta_davies_bouldin_vs_random: float | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class TransitionItem(ApiModel):
+    id: str
+    cluster_before: int
+    cluster_after: int
+    mapped_after: int
+    transition_type: str
+    is_anomalous: bool
+
+
+class ClusterMapping(ApiModel):
+    before: int
+    after: int
+    overlap: int
+
+
+class TransitionsResponse(Envelope):
+    status: str
+    kind: str
+    n_before: int
+    n_after: int
+    n_common_hosts: int
+    n_compared_hosts: int
+    n_stable: int
+    n_changed: int
+    n_to_noise: int
+    n_from_noise: int
+    n_noise_noise: int
+    n_anomalous_transitions: int
+    transition_rate: float | None = None
+    noise_emergence_rate: float | None = None
+    cluster_mapping_size: int
+    cluster_mapping: list[ClusterMapping]
+    items: list[TransitionItem]
+    warnings: list[str] = Field(default_factory=list)
+
+
 # ------------------------------------------------------------------------------------------ HTTP
 
 
@@ -330,6 +397,33 @@ def create_app(store: RunStore, *, compare=None, compare_store: RunStore | None 
 
     def dataset_for(method: str | None):
         return store.dataset(method or None)
+
+    def second_window(method: str | None) -> tuple[Dataset, Dataset]:
+        """Первый набор и второе окно по флагам `--compare`; общая логика изменений и переходов."""
+        if compare is None and compare_store is None:
+            raise HostQueryError("второе окно не задано",
+                                 hint="запустите сервер с --compare <папка или csv>")
+        before = dataset_for(method)
+        if compare_store is not None:
+            selected = before.provenance.get("method") if store.bundle is not None \
+                else compare_store.resolve_method()
+            after = compare_store.dataset(selected)
+        else:
+            # A CSV has no model identifier. Treat it as an export for the server's default method.
+            if store.bundle is not None and store.resolve_method(method) != store.resolve_method():
+                raise HostQueryError("с CSV второго окна сравнивается только метод, выбранный при запуске")
+            after = compare
+        return before, after
+
+    def comparison_provenance(before: Dataset, after: Dataset) -> dict:
+        """Происхождение обоих окон и sha256 второго: потребитель может проверить файлы."""
+        provenance = dict(before.provenance)
+        provenance["compare"] = {
+            "before": before.provenance.get("embeddings"),
+            "after": after.provenance.get("embeddings"),
+            "after_sha256": after.provenance.get("embeddings_sha256"),
+        }
+        return provenance
 
     @app.get("/", response_model=IndexResponse, tags=["служебные"])
     @app.get("/api", response_model=IndexResponse, include_in_schema=False)
@@ -425,30 +519,56 @@ def create_app(store: RunStore, *, compare=None, compare_store: RunStore | None 
         alignment: str = Query("none", description="none или procrustes"),
         method: str | None = Query(None),
     ) -> dict:
-        if compare is None and compare_store is None:
-            raise HostQueryError("второе окно не задано",
-                                 hint="запустите сервер с --compare <папка или csv>")
-        data = dataset_for(method)
-        if compare_store is not None:
-            selected = data.provenance.get("method") if store.bundle is not None else compare_store.resolve_method()
-            after = compare_store.dataset(selected)
-        else:
-            # A CSV has no model identifier. Treat it as an export for the server's default method.
-            if store.bundle is not None and store.resolve_method(method) != store.resolve_method():
-                raise HostQueryError("с CSV второго окна сравнивается только метод, выбранный при запуске")
-            after = compare
+        data, after = second_window(method)
         result = temporal.compare(data, after, k=k, alignment=alignment)
         warnings = result.pop("warnings", [])
-        provenance = dict(data.provenance)
         # Контракт совпадает с CLI: путь и sha256 обоих окон. Иначе потребитель
         # не может проверить, что сравнил именно те файлы.
-        provenance["compare"] = {
-            "before": data.provenance.get("embeddings"),
-            "after": after.provenance.get("embeddings"),
-            "after_sha256": after.provenance.get("embeddings_sha256"),
-        }
-        return schema.envelope("changes", provenance=provenance, warnings=warnings,
+        return schema.envelope("changes", provenance=comparison_provenance(data, after),
+                               warnings=warnings,
                                query={"k": result["k"], "alignment": alignment}, **result)
+
+    @app.get("/api/lab/clusters", response_model=ClustersResponse, tags=["аналитика"],
+             response_model_exclude_unset=True)
+    def clusters_endpoint(
+        min_cluster_size: int = Query(analytics.DEFAULT_MIN_CLUSTER_SIZE, ge=2,
+                                      description="минимальный размер кластера HDBSCAN"),
+        min_samples: int = Query(analytics.DEFAULT_MIN_SAMPLES, ge=1,
+                                 description="min_samples HDBSCAN"),
+        metric: str = Query(analytics.DEFAULT_METRIC, description="cosine или euclidean"),
+        seed: int = Query(0, ge=0, description="seed случайного бейзлайна"),
+        method: str | None = Query(None),
+    ) -> dict:
+        data = dataset_for(method)
+        result = analytics.clusters(data, min_cluster_size=min_cluster_size,
+                                    min_samples=min_samples, metric=metric, seed=seed)
+        warnings = result.pop("warnings", [])
+        return schema.envelope(
+            "clusters", provenance=data.provenance, warnings=warnings,
+            query={"min_cluster_size": min_cluster_size, "min_samples": min_samples,
+                   "metric": metric, "seed": seed,
+                   "method": data.provenance.get("method")},
+            **result)
+
+    @app.get("/api/lab/transitions", response_model=TransitionsResponse, tags=["аналитика"],
+             response_model_exclude_unset=True)
+    def transitions_endpoint(
+        min_cluster_size: int = Query(analytics.DEFAULT_MIN_CLUSTER_SIZE, ge=2,
+                                      description="минимальный размер кластера HDBSCAN"),
+        min_samples: int = Query(analytics.DEFAULT_MIN_SAMPLES, ge=1,
+                                 description="min_samples HDBSCAN"),
+        metric: str = Query(analytics.DEFAULT_METRIC, description="cosine или euclidean"),
+        method: str | None = Query(None),
+    ) -> dict:
+        before, after = second_window(method)
+        result = analytics.transitions(before, after, min_cluster_size=min_cluster_size,
+                                       min_samples=min_samples, metric=metric)
+        warnings = result.pop("warnings", [])
+        return schema.envelope(
+            "transitions", provenance=comparison_provenance(before, after),
+            warnings=warnings,
+            query={"min_cluster_size": min_cluster_size, "min_samples": min_samples,
+                   "metric": metric}, **result)
 
     @app.get("/api/lab/outliers", response_model=OutliersResponse, tags=["запросы"],
              response_model_exclude_unset=True)
@@ -477,7 +597,8 @@ def create_app(store: RunStore, *, compare=None, compare_store: RunStore | None 
         message = f"параметр {location}: неверное значение" if location \
             else "неверные параметры запроса"
         return _json(400, {"error": message,
-                           "hint": "проверьте типы и диапазоны: k >= 1, n >= 1, group >= 0"})
+                           "hint": "проверьте типы и диапазоны: k >= 1, n >= 1, group >= 0, "
+                                   "min_cluster_size >= 2, min_samples >= 1"})
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, error: StarletteHTTPException) -> UTF8JSONResponse:

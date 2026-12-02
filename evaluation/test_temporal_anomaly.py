@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from evaluation.temporal_anomaly import detect_cluster_transitions, temporal_anomaly_report
+from evaluation.temporal_anomaly import detect_cluster_transitions, match_clusters
 
 
 def _stable_windows(rng, n_per_group=40):
@@ -49,40 +49,20 @@ def test_cluster_change_is_detected():
     assert affected & (moved_ids | target_ids)
 
 
-def test_report_compares_with_random_baseline():
-    rng = np.random.default_rng(2)
-    train, test = _stable_windows(rng)
-    rnd_train = pd.DataFrame(rng.normal(size=train.shape), index=train.index)
-    rnd_test = pd.DataFrame(rng.normal(size=test.shape), index=test.index)
+def test_matching_maximizes_total_overlap_not_first_greedy_pair():
+    # Матрица пересечений:
+    #   before 0: after 0 = 5, after 1 = 4
+    #   before 1: after 0 = 4, after 1 = 0
+    # Жадный выбор берёт (0, 0) = 5 и теряет before 1, сохраняя 5 хостов.
+    # Оптимальное one-to-one сопоставление берёт (0, 1) и (1, 0) — 8 хостов.
+    before = np.array([0] * 5 + [0] * 4 + [1] * 4)
+    after = np.array([0] * 5 + [1] * 4 + [0] * 4)
 
-    report = temporal_anomaly_report(
-        {
-            "behavioral": {"train": train, "test": test},
-            "random": {"train": rnd_train, "test": rnd_test},
-        },
-        min_cluster_size=10,
-        min_samples=5,
-    )
-
-    assert report.loc["behavioral", "status"] == "ok"
-    assert report.loc["random", "status"] == "ok"
-    # Случайные эмбеддинги дают не более стабильные сопоставления, чем устойчивые кластеры.
-    assert report.loc["behavioral", "transition_rate"] <= report.loc["random", "transition_rate"] + 0.2
-    assert "delta_transition_rate_vs_random" in report.columns
-    assert pd.notna(report.loc["behavioral", "delta_transition_rate_vs_random"])
+    assert match_clusters(before, after) == {0: 1, 1: 0}
 
 
-def test_missing_windows_and_duplicates_are_reported():
-    rng = np.random.default_rng(3)
-    train, test = _stable_windows(rng, n_per_group=12)
-    dup = train.copy()
-    dup.index = [dup.index[0], dup.index[0], *list(dup.index[2:])]
+def test_noise_is_not_matched_to_a_cluster():
+    before = np.array([0, 0, -1])
+    after = np.array([0, 0, 1])
 
-    report = temporal_anomaly_report(
-        {"broken": {"train": train}, "dup": {"train": dup, "test": test}},
-        min_cluster_size=8,
-        min_samples=3,
-    )
-
-    assert report.loc["broken", "status"] == "нет эмбеддингов для обоих окон"
-    assert "повторяющиеся host_id" in report.loc["dup", "status"]
+    assert match_clusters(before, after) == {0: 0}

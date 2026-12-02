@@ -3,7 +3,9 @@
 Ключевой сигнал — переходы между кластерами в разные окна: хосты, которые были в
 одной группе, а в следующем окне оказались в другой, в шуме или образовали
 нестабильное сопоставление. Метки HDBSCAN произвольны, поэтому кластеры разных
-окон сначала сопоставляются по максимальному пересечению общих хостов.
+окон сначала сопоставляются one-to-one по суммарному пересечению общих хостов
+(венгерский алгоритм). Жадный выбор «самого большого пересечения первым» мог
+пропустить пару, которая вместе сохраняла бы больше хостов.
 
 Это эвристика «подозрительного изменения», а не доказательство атаки: переход
 может означать и легитимную смену поведения. Интерпретация требует контекста.
@@ -21,19 +23,14 @@ NOISE = -1
 TRANSITION_TYPES = (
     "stable", "changed", "to_noise", "from_noise", "noise_noise", "missing",
 )
-COLUMNS = [
-    "status", "n_common_hosts", "n_compared_hosts", "n_stable", "n_changed",
-    "n_to_noise", "n_from_noise", "n_noise_noise", "n_anomalous_transitions",
-    "transition_rate", "noise_emergence_rate", "delta_transition_rate_vs_random",
-]
 
 
-def _match_clusters(before: np.ndarray, after: np.ndarray) -> dict[int, int]:
-    """Сопоставить метки кластеров окон по максимуму пересечения общих хостов.
+def match_clusters(before: np.ndarray, after: np.ndarray) -> dict[int, int]:
+    """Оптимально сопоставить метки кластеров двух окон по общим хостам.
 
-    Шум (-1) не сопоставляется с обычными кластерами. Жадное one-to-one
-    сопоставление по убыванию пересечения даёт детерминированный и понятный
-    результат при слияниях/перемещениях кластеров.
+    Строится матрица пересечений ``cluster_before × cluster_after``, затем
+    венгерский алгоритм максимизирует суммарное число сохранённых хостов при
+    условии one-to-one. Шум ``-1`` в сопоставлении не участвует.
     """
     b_labels = sorted(set(int(x) for x in before[before != NOISE]))
     a_labels = sorted(set(int(x) for x in after[after != NOISE]))
@@ -41,21 +38,19 @@ def _match_clusters(before: np.ndarray, after: np.ndarray) -> dict[int, int]:
         return {}
 
     overlap = np.zeros((len(b_labels), len(a_labels)), dtype=int)
+    b_pos = {label: index for index, label in enumerate(b_labels)}
+    a_pos = {label: index for index, label in enumerate(a_labels)}
     valid = (before != NOISE) & (after != NOISE)
     for b, a in zip(before[valid], after[valid]):
-        overlap[b_labels.index(int(b)), a_labels.index(int(a))] += 1
+        overlap[b_pos[int(b)], a_pos[int(a)]] += 1
 
-    candidates = [(int(overlap[r, c]), b_labels[r], a_labels[c], r, c)
-                  for r in range(len(b_labels)) for c in range(len(a_labels))
-                  if overlap[r, c] > 0]
-    candidates.sort(key=lambda x: (-x[0], x[1], x[2]))
-    used_b, used_a, mapping = set(), set(), {}
-    for count, b, a, r, c in candidates:
-        if r in used_b or c in used_a:
-            continue
-        mapping[b] = a
-        used_b.add(r)
-        used_a.add(c)
+    # linear_sum_assignment минимизирует стоимость, поэтому максимизируем
+    # суммарное пересечение через отрицательную матрицу.
+    rows, columns = linear_sum_assignment(-overlap)
+    mapping: dict[int, int] = {}
+    for row, column in zip(rows, columns):
+        if overlap[row, column] > 0:
+            mapping[b_labels[int(row)]] = a_labels[int(column)]
     return mapping
 
 
@@ -92,7 +87,7 @@ def detect_cluster_transitions(
     common = assign_before.index.intersection(assign_after.index).sort_values()
     before = assign_before.loc[common, "cluster"].to_numpy(dtype=int)
     after = assign_after.loc[common, "cluster"].to_numpy(dtype=int)
-    mapping = _match_clusters(before, after)
+    mapping = match_clusters(before, after)
 
     types = np.array([_transition_type(b, a, mapping) for b, a in zip(before, after)], dtype=object)
     mapped = np.array([mapping.get(int(b), NOISE) if b != NOISE else NOISE for b in before], dtype=int)
@@ -125,54 +120,3 @@ def detect_cluster_transitions(
         "cluster_mapping_size": len(mapping),
     }
     return summary, transitions
-
-
-def temporal_anomaly_report(
-    embeddings: dict[str, dict[str, pd.DataFrame]],
-    *,
-    min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE,
-    min_samples: int | None = DEFAULT_MIN_SAMPLES,
-    metric: str = DEFAULT_METRIC,
-) -> pd.DataFrame:
-    """Отчёт по переходам кластеров train→test для каждого метода.
-
-    Методы без нужных окон или с недостаточной общей когортой получают статус вместо
-    исключения: один метод не должен ронять весь прогон.
-    """
-    rows = []
-    for method, windows in sorted(embeddings.items()):
-        base = {"method": method}
-        if "train" not in windows or "test" not in windows:
-            rows.append({**base, "status": "нет эмбеддингов для обоих окон"})
-            continue
-        train, test = windows["train"], windows["test"]
-        if not train.index.is_unique or not test.index.is_unique:
-            rows.append({**base, "status": "недоступно: повторяющиеся host_id"})
-            continue
-        common = train.index.intersection(test.index)
-        if len(common) < min_cluster_size:
-            rows.append({**base, "status": "недостаточно общих хостов", "n_common_hosts": int(len(common))})
-            continue
-        try:
-            summary, _ = detect_cluster_transitions(
-                train.loc[common].sort_index(), test.loc[common].sort_index(),
-                min_cluster_size=min_cluster_size, min_samples=min_samples, metric=metric)
-        except ValueError as exc:
-            rows.append({**base, "status": f"недоступно: {exc}", "n_common_hosts": int(len(common))})
-            continue
-        rows.append({**base, **summary})
-
-    if not rows:
-        return pd.DataFrame(columns=["method", *COLUMNS]).set_index("method")
-    result = pd.DataFrame(rows).set_index("method")
-    for c in COLUMNS:
-        if c not in result.columns:
-            result[c] = np.nan
-    result = result[COLUMNS]
-
-    if "random" in result.index and result.at["random", "status"] == "ok":
-        valid = result["status"] == "ok"
-        chance = result.at["random", "transition_rate"]
-        if pd.notna(chance):
-            result.loc[valid, "delta_transition_rate_vs_random"] = result.loc[valid, "transition_rate"] - chance
-    return result
