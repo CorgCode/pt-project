@@ -202,6 +202,8 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
             return error(404, "Набор не найден.")
         if engine is not None and saved.get("inferenceId"):
             saved["inference"] = embedding_result(engine, account, saved["inferenceId"])
+            if saved["inference"] is None:
+                return error(409, "Сохранённые эмбеддинги недоступны или повреждены. Повторите расчёт для исходного CSV.")
         return saved
 
     @app.post("/api/workspaces", status_code=201)
