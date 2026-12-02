@@ -17,6 +17,8 @@ from hostquery.schema import SCHEMA, envelope
 
 
 def validate_explanation(result, ticket):
+    if not isinstance(result, dict):
+        raise ValueError("Expected an explanation object")
     if (result.get("schema") != "pair-shap/1" or result.get("input_sha256") != ticket["digest"]
             or result.get("a") != ticket["a"] or result.get("b") != ticket["b"]
             or result.get("method") != "exact_group_shap"):
@@ -81,7 +83,10 @@ def add_routes(app, inference_url, user, error):
             body = response.read(MAX_EMBEDDING_RESPONSE + 1)
         if len(body) > MAX_EMBEDDING_RESPONSE:
             raise ValueError("Explanation response exceeds the limit")
-        return json.loads(body)
+        result = json.loads(body)
+        if not isinstance(result, dict):
+            raise ValueError("Expected an explanation response object")
+        return result
 
     @app.post("/api/explanations")
     async def create(request: Request):
@@ -116,7 +121,9 @@ def add_routes(app, inference_url, user, error):
             if exc.code in (422, 501):
                 return error(422, "Для объяснения нужны поддерживаемая модель и полные записи NetFlow обучающей когорты.")
             return error(503, "Модель занята. Повторите запрос позже.")
-        except (OSError, ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError):
+            return error(502, "Сервис объяснений вернул некорректный ответ.")
+        except OSError:
             return error(503, "Сервис объяснений недоступен.")
         key = str(uuid4())
         tickets[key] = {"owner": owner, "upstream": result["id"], "created": monotonic(),

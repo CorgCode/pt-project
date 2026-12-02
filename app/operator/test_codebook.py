@@ -20,6 +20,13 @@ def test_codebook_requires_full_flows_and_known_hosts():
         model.preprocess("host_id,emb_0\na,1\nb,2")
 
 
+def test_codebook_rejects_a_substitute_checkpoint_before_loading(tmp_path):
+    checkpoint = tmp_path / "model.pkl"
+    checkpoint.write_bytes(b"not the published checkpoint")
+    with pytest.raises(ValueError, match="published SHA-256"):
+        Codebook(checkpoint, "multiday-codebook-v1")
+
+
 @pytest.mark.skipif(not os.getenv("PT_CODEBOOK_REAL_CHECKPOINT"), reason="requires the 1.2 GB frozen checkpoint")
 def test_real_leader_service(tmp_path, monkeypatch):
     import pandas as pd
