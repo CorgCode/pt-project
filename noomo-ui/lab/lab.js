@@ -1,4 +1,4 @@
-/* Browser-local workbench. No inference service, telemetry or remote file upload. */
+/* Research workbench: local traffic exploration and explicit model-backed analysis. */
 (()=>{
  'use strict';
  const $=id=>document.getElementById(id),math=window.PTLab;
@@ -45,12 +45,13 @@
   $('lab-host').value=id;
   $('selected-name').textContent=id;
   const index=state.dataset.indexOf(selected),group=state.groups[index];
-  $('selected-group').textContent=`Группа ${group+1} · ${selected.v.length} числовых признаков`;
+  $('selected-group').textContent=`Группа ${group+1} · ${selected.v.length} ${state.model?'координат эмбеддинга':'числовых признаков'}`;
   $('lab-insight-title').textContent=`Ближе всего — ${state.near[0].host.id}`;
   $('lab-insight-copy').textContent=`Косинусное сходство ${state.near[0].score.toFixed(3)}. Поиск выполнен по всем ${state.dataset.length} устройствам и всем ${selected.v.length} признакам. Близость профилей помогает выбрать соседей для сравнения; одинаковую роль она не доказывает.`;
   if(!comparator||comparator===id||!state.dataset.some(h=>h.id===comparator))comparator=state.near[0].host.id;
   options($('compare-host'),state.dataset.filter(h=>h!==selected),comparator);
   drawMap();drawNeighbors();drawGroups();drawComparison();drawDirectory();drawActivity();
+  window.PTPairExplanation?.selection(id,comparator,state.model);
   if(window.gsap&&!reduced)gsap.fromTo('.inspector #selected-name,.inspector #selected-group',{opacity:.25,y:8},{opacity:1,y:0,duration:.5,overwrite:true});
   window.__ptLabState=state;
  }
@@ -96,6 +97,10 @@
  }
  function drawComparison(){
   const a=state.selected,b=state.dataset.find(h=>h.id===comparator);if(!b)return;
+  $('lab-features-chart').closest('figure').hidden=!!state.model;
+  $('compare-title').closest('section').classList.toggle('model-based',!!state.model);
+  $('compare-title').textContent=state.model?'3. Почему модель выбрала этого соседа?':'3. Проверьте, что у них общего.';
+  window.PTPairExplanation?.selection(a.id,b.id,state.model);
   const av=a.v.map(x=>x/a.norm),bv=b.v.map(x=>x/b.norm);
   const flow=state.kind==='flows';
   const values=a.v.map((_,i)=>({i,a:flow?a.v[i]:av[i],b:flow?b.v[i]:bv[i]}));
@@ -106,6 +111,7 @@
   const opt=common();opt.indexAxis='y';opt.plugins.legend={display:true,position:'bottom',labels:{usePointStyle:true,boxWidth:6,font:{size:10}}};opt.plugins.tooltip.callbacks={label:c=>`${c.dataset.label}: ${Number(c.raw).toFixed(3)}`};
   opt.scales={x:{grid:{color:colors.line},border:{display:false},ticks:{font:{size:9}}},y:{grid:{display:false},border:{display:false},ticks:{font:{size:10}}}};
   chart('features','lab-features-chart','bar',{labels:visible.map(v=>name(v.i)),datasets:[{label:a.id.length>20?a.id.slice(0,18)+'…':a.id,data:visible.map(v=>v.a),backgroundColor:colors.accent,barThickness:7},{label:b.id.length>20?b.id.slice(0,18)+'…':b.id,data:visible.map(v=>v.b),backgroundColor:colors.base,barThickness:7}]},opt);
+  if(state.model)$('comparison-description').textContent='Выберите пару. SHAP показывает вклад групп трафика в её близость и преимущество перед альтернативным соседом.';
   const score=math.cosine(a,b);$('pair-score-value').textContent=score.toFixed(3);$('pair-score-marker').style.left=((score+1)*50)+'%';
   drawFingerprint(a,b,av,bv);
   $('pair-title').textContent=`Сходство пары — ${score.toFixed(3)}`;
@@ -195,7 +201,7 @@
   if(!file)return;const request=++fileRequest;
   if(file.size>3*1024*1024){status('Файл слишком большой. Поддерживается CSV до 3 МБ.',true);return;}
   status('Читаем CSV и проверяем значения…');
-  try{const text=await file.text();if(request!==fileRequest)return;const data=math.parseCSV(text);install(data,file.name,data.kind==='flows'?'Ваш трафик · простые признаки построены в браузере.':'Ваши готовые профили · поиск по всем координатам.');preset('uploaded');}
+  try{const text=await file.text();if(request!==fileRequest)return;const data=math.parseCSV(text);window.PTPairExplanation?.setCSV(data.kind==='flows'?text:null);install(data,file.name,data.kind==='flows'?'Ваш трафик · простые признаки построены в браузере.':'Ваши готовые профили · поиск по всем координатам.');preset('uploaded');}
   catch(error){if(request===fileRequest)status('Не удалось прочитать файл: '+error.message,true);}
  }
  function exportReport(){
@@ -246,7 +252,7 @@
  $('compare-host').addEventListener('change',()=>{comparator=$('compare-host').value;drawComparison();});
  $('show-groups').addEventListener('change',drawMap);
  $('group-count').addEventListener('change',()=>{state.groups=math.group(state.dataset,Number($('group-count').value));syncGroupFilter();select(state.selected.id);});
- document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;preset(b.dataset.preset);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
+ document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;preset(b.dataset.preset);window.PTPairExplanation?.setCSV(null);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
  if(window.Chart){Chart.defaults.font.family=token('--model-font');Chart.defaults.color=colors.muted;}
  install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');
  if(!window.Chart)status('Графики не загрузились. Поиск, группы и сравнение значений доступны ниже.',true);
@@ -254,5 +260,17 @@
  let mobile=window.innerWidth<600;
  window.addEventListener('resize',()=>{const next=window.innerWidth<600;if(mobile!==next){mobile=next;fullView=mobile?{minX:0,maxX:360,minY:0,maxY:790}:{minX:0,maxX:1000,minY:0,maxY:600};view={...fullView};drawMap();drawComparison();}},{passive:true});
  if(window.gsap&&window.ScrollTrigger&&!reduced){document.querySelectorAll('.lab-hero-visual,.data-layout,.comparison-grid,.explanation,.neighborhood-figure,.format-grid,.boundary-grid').forEach(e=>gsap.fromTo(e,{opacity:.65,y:32},{opacity:1,y:0,duration:1.25,ease:'power3.out',scrollTrigger:{trigger:e,start:'top 94%',once:true}}));}
+ window.PTResearch={
+  installModelVectors(result){
+   const selected=state.selected?.id;
+   install({dataset:result.dataset,kind:'vectors',stats:result.stats},'Эмбеддинги модели',result.provenance.method+' · поиск по всем координатам модели.');
+   state.model=result.provenance;
+   select(state.dataset.some(host=>host.id===selected)?selected:state.dataset[0].id);
+  },
+  installModelCase(result){
+   install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},'LANL · модельный разбор',result.model.method+' · реальные эмбеддинги наблюдаемого среза.');
+   state.model=result.model;comparator=result.b;select(result.a);
+  }
+ };
  window.__ptSelectHost=select;
 })();

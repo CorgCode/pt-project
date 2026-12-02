@@ -300,6 +300,10 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
 
             return await run_in_threadpool(run_job)
 
+    if inference_url:
+        from .explanations import add_routes as add_explanation_routes
+        add_explanation_routes(app, inference_url, user, error)
+
     for prefix in sorted(STATIC_DIRS):
         app.mount("/" + prefix, StaticFiles(directory=SITE / prefix))
 

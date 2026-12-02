@@ -18,6 +18,7 @@
 [noomo-ui/README.md](noomo-ui/README.md). Отдельный локальный режим для оператора
 описан в [app/operator/README.md](app/operator/README.md).
 Сборка Docker, HTTPS и подключение инференса описаны в [deploy/README.md](deploy/README.md).
+В блоке характеристик `/demo/` доступен [разбор пары через SHAP исходного codebook](docs/MODEL_EXPLANATIONS.md): вклады групп трафика в сходство и выбор соседа, сравнение исходящих соединений по протоколам.
 
 ## Запуск с нуля
 
