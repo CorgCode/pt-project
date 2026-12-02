@@ -162,8 +162,7 @@ async def ready():
 async def predict(request: Request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         return JSONResponse({"error": "Expected JSON object"}, status_code=415)
-    if app.state.lock.locked():
-        return JSONResponse({"error": "Model busy"}, status_code=503)
+    # Дожидаемся освобождения общего encoder, в том числе после SHAP.
     async with app.state.lock:
         body = bytearray()
         async for chunk in request.stream():

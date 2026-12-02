@@ -106,6 +106,14 @@ def test_gateway_auth_origin_owner_and_verified_model_result(tmp_path, monkeypat
         assert result.status_code == 200
         assert result.json()["status"] == "complete"
         assert result.json()["result"]["outputs"]["nearest_margin"]["value"] == pytest.approx(.3)
+        for malformed in ([], {"status": "complete", "result": []}):
+            body = json.dumps(malformed).encode()
+            monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen",
+                                lambda *args, **kwargs: io.BytesIO(body))
+            assert one.get(route).status_code == 502
+        monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen",
+                            lambda *args, **kwargs: io.BytesIO(b"[]"))
+        assert one.post("/api/explanations", json=payload, headers=headers).status_code == 502
 
 
 def test_preprocessing_failure_does_not_block_subsequent_predictions(monkeypatch):
@@ -113,6 +121,7 @@ def test_preprocessing_failure_does_not_block_subsequent_predictions(monkeypatch
     monkeypatch.delenv("PT_MODEL_ADAPTER", raising=False)
     monkeypatch.setenv("PT_MODEL_VERSION", "traffic-profile-v1")
     with TestClient(model_app) as client:
+        original = model_app.state.adapter
         adapter = ContractEncoder()
         def fail(csv):
             raise RuntimeError("encoder preparation failed")
@@ -121,9 +130,38 @@ def test_preprocessing_failure_does_not_block_subsequent_predictions(monkeypatch
         with pytest.raises(RuntimeError, match="preparation failed"):
             client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
         assert not model_app.state.lock.locked()
+        model_app.state.adapter = original
+        assert client.post("/v1/predict", json={"csv": CSV}).status_code == 200
         model_app.state.adapter = ContractEncoder()
         started = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
         route = "/v1/explanations/" + started.json()["id"]
         assert wait_result(client, route).json()["status"] == "complete"
         model_app.state.explanation_jobs[started.json()["id"]]["created"] -= 3601
         assert client.get(route).status_code == 404
+
+
+def test_predict_waits_for_encoder_instead_of_returning_busy_503(monkeypatch):
+    import asyncio
+    try:
+        import httpx2 as httpx
+    except ImportError:
+        import httpx
+    monkeypatch.delenv("PT_MODEL_MANIFEST_SHA256", raising=False)
+    monkeypatch.delenv("PT_MODEL_ADAPTER", raising=False)
+    monkeypatch.setenv("PT_MODEL_VERSION", "traffic-profile-v1")
+
+    async def scenario():
+        async with model_app.router.lifespan_context(model_app):
+            transport = httpx.ASGITransport(app=model_app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://model") as client:
+                await model_app.state.lock.acquire()
+                pending = asyncio.create_task(client.post("/v1/predict", json={"csv": CSV}))
+                try:
+                    await asyncio.sleep(.05)
+                    assert not pending.done(), "predict must wait for the busy encoder"
+                finally:
+                    model_app.state.lock.release()
+                response = await asyncio.wait_for(pending, timeout=5)
+                assert response.status_code == 200, response.text
+                assert response.json()["provenance"]["method"] == "traffic_profile"
+    asyncio.run(scenario())
