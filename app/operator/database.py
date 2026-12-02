@@ -148,4 +148,4 @@ def check_database(engine):
         db.execute(select(users.c.id).limit(0))
         db.execute(select(sessions.c.token).limit(0))
         db.execute(select(workspaces.c.id).limit(0))
-        db.execute(select(jobs.c.result).limit(0))
+        db.execute(select(jobs.c.result, jobs.c.result_sha256).limit(0))

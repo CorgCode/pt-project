@@ -57,8 +57,12 @@ class Dataset:
         self.norms = np.asarray(self.norms, dtype=float)
         if self.vectors.ndim != 2:
             raise HostQueryError("векторы должны быть матрицей host × признак")
-        if len(self.ids) != self.vectors.shape[0] or len(self.norms) != len(self.ids):
+        if self.norms.ndim != 1 or len(self.ids) != self.vectors.shape[0] or len(self.norms) != len(self.ids):
             raise HostQueryError("число хостов не совпадает с числом векторов")
+        if not self.ids or not self.vectors.shape[1]:
+            raise HostQueryError("пустая таблица векторов")
+        if any(not isinstance(host, str) or not host.strip() for host in self.ids):
+            raise HostQueryError("пустой или нестроковый ID хоста")
         if len(set(self.ids)) != len(self.ids):
             raise HostQueryError("ID хостов повторяются")
         if not np.isfinite(self.vectors).all() or not np.isfinite(self.norms).all():
@@ -66,6 +70,11 @@ class Dataset:
         if (self.norms <= 0).any():
             bad = self.ids[int(np.argmax(self.norms <= 0))]
             raise HostQueryError(f"нулевой вектор у хоста {bad!r}: косинус не определён")
+        actual = np.linalg.norm(self.vectors, axis=1)
+        if not np.isfinite(actual).all() or not np.allclose(self.norms, actual, rtol=1e-8, atol=0):
+            raise HostQueryError("сохранённые нормы не совпадают с L2-нормами векторов")
+        if len(self.feature_names) != self.dim or len(self.feature_kinds) != self.dim:
+            raise HostQueryError("описание признаков не совпадает с размерностью векторов")
 
     @property
     def n(self) -> int:
