@@ -28,84 +28,15 @@
     generation = 0,
     mode = "pair_cosine",
     protocolMeasure = "flows";
-  root.append(
-    el("p", "МОДЕЛЬ / ОБЪЯСНЕНИЕ", "pair-eyebrow"),
-    el("h3", "Вклады характеристик в близость пары."),
-  );
-  root.append(
-    el(
-      "p",
-      "Модель повторно кодирует трафик с разными сочетаниями групп трафика. SHAP показывает, что повысило близость пары, а что её снизило.",
-      "pair-intro",
-    ),
-  );
-  const actions = el("div", undefined, "pair-actions");
-  const example = el(
-    "button",
-    "Разобрать реальную пару LANL ↗",
-    "text-action",
-  );
-  example.type = "button";
-  example.id = "load-model-explanation";
-  const encode = el("button", "Найти соседей моделью", "text-action");
-  encode.type = "button";
-  encode.disabled = true;
-  const calculate = el("button", "Рассчитать SHAP этой пары", "text-action");
-  calculate.type = "button";
-  calculate.disabled = true;
-  actions.append(example, encode, calculate);
-  root.append(actions);
-  const status = el(
-    "p",
-    "Откройте сохранённый расчёт настоящей multiday_codebook или загрузите свой NetFlow.",
-    "lab-small",
-  );
-  status.setAttribute("role", "status");
-  status.setAttribute("aria-live", "polite");
-  root.append(status);
-  const body = el("div", undefined, "pair-result");
-  body.hidden = true;
-  root.append(body);
-  const title = el("h3"),
-    provenance = el("p", undefined, "lab-small"),
-    facts = el("div", undefined, "pair-facts");
-  body.append(title, provenance, facts);
-  const layout = el("div", undefined, "pair-explanation-layout");
-  body.append(layout);
-  const explanation = el("section", undefined, "pair-waterfall"),
-    traffic = el("section", undefined, "pair-protocols");
-  layout.append(explanation, traffic);
-  const controls = el("label", "Что объяснить", "pair-measure");
-  const select = el("select");
-  select.setAttribute("aria-label", "Величина для SHAP-объяснения");
-  for (const [value, text] of [
-    ["pair_cosine", "Косинусное сходство пары"],
-    ["nearest_margin", "Выбор этого соседа вместо следующего"],
-  ]) {
-    const option = el("option", text);
-    option.value = value;
-    select.append(option);
-  }
-  controls.append(select);
-  explanation.append(controls);
-  const plot = el("div", undefined, "pair-waterfall-scroll");
-  plot.tabIndex = 0;
-  plot.setAttribute("role", "region");
-  plot.setAttribute(
-    "aria-label",
-    "График SHAP; на узком экране можно прокручивать по горизонтали",
-  );
-  explanation.append(plot);
-  const caption = el("p", undefined, "lab-small");
-  explanation.append(caption);
-  const details = el("details", undefined, "pair-method");
-  details.append(el("summary", "Фон, метод и все восемь вкладов"));
-  body.append(details);
-  const detailContent = el("div");
-  details.append(detailContent);
-  const save = el("button", "Сохранить объяснение JSON ↓", "text-action");
-  save.type = "button";
-  body.append(save);
+  const find = (selector) => root.querySelector(selector);
+  const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
+  const calculate = find("#calculate-model-pair"), status = find(".pair-status");
+  const body = find(".pair-result"), title = find(".pair-title"), provenance = find(".pair-provenance");
+  const facts = find(".pair-facts"), select = find(".pair-measure select");
+  const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
+  const detailContent = find(".pair-method-content"), save = find(".pair-save");
+  const measure = find(".pair-protocols select");
+  measure.addEventListener("change", () => { protocolMeasure = measure.value; protocols(); });
   function message(text, error = false) {
     status.textContent = text;
     status.dataset.error = String(error);
@@ -116,197 +47,60 @@
     return item;
   }
   function waterfall(output) {
-    const nonzero = output.contributions
-      .filter((row) => Math.abs(row.value) > 1e-10)
+    const groups = output.contributions.filter(row => Math.abs(row.value) > 1e-10)
       .sort((a, b) => Math.abs(a.value) - Math.abs(b.value));
     let cursor = output.base_value;
-    const segments = nonzero
-      .map((row) => {
-        const start = cursor;
-        cursor += row.value;
-        return { ...row, start, end: cursor };
-      })
-      .reverse();
-    const points = [
-      output.base_value,
-      output.value,
-      ...segments.flatMap((row) => [row.start, row.end]),
-    ];
-    let min = Math.min(...points),
-      max = Math.max(...points),
-      span = max - min || 0.01;
-    min -= span * 0.15;
-    max += span * 0.15;
-    span = max - min;
-    const x = (value) => 310 + ((value - min) / span) * 660,
-      height = 128 + Math.max(1, segments.length) * 59;
-    const chart = svg("svg", {
-      viewBox: `0 0 1060 ${height}`,
-      role: "img",
-      "aria-label": `SHAP: фон ${number(output.base_value)}, результат ${number(output.value)}`,
-    });
-    chart.append(
-      svg("title", {}, "Вклады групп трафика в результат настоящей модели"),
-    );
-    chart.append(
-      svg(
-        "desc",
-        {},
-        segments.map((row) => `${row.label}: ${signed(row.value)}`).join("; "),
-      ),
-    );
+    const segments = groups.map(row => {
+      const start = cursor;
+      cursor += row.value;
+      return { ...row, start, end: cursor };
+    }).reverse();
+    const points = [output.base_value, output.value, ...segments.flatMap(row => [row.start, row.end])];
+    const low = Math.min(...points), high = Math.max(...points), padding = (high - low || .01) * .15;
+    const x = value => 310 + (value - low + padding) / (high - low + 2 * padding) * 660;
+    const height = 128 + Math.max(1, segments.length) * 59;
+    const chart = svg("svg", { viewBox: `0 0 1060 ${height}`, role: "img",
+      "aria-label": `SHAP: фон ${number(output.base_value)}, результат ${number(output.value)}` });
+    const text = (value, x, y, cls = "pair-axis", anchor = "start") =>
+      svg("text", { x, y, class: cls, "text-anchor": anchor }, value);
+    const vertical = (value, top, bottom, cls) =>
+      svg("line", { x1: x(value), x2: x(value), y1: top, y2: bottom, class: cls });
+    chart.append(svg("title", {}, "Вклады групп трафика в результат настоящей модели"),
+      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)}`).join("; ")));
     for (let i = 0; i < 5; i++) {
-      const value = min + (span * i) / 4,
-        px = x(value);
-      chart.append(
-        svg("line", {
-          x1: px,
-          y1: 30,
-          x2: px,
-          y2: height - 50,
-          class: "pair-grid",
-        }),
-        svg(
-          "text",
-          {
-            x: px,
-            y: height - 20,
-            "text-anchor": "middle",
-            class: "pair-axis",
-          },
-          number(value, 3),
-        ),
-      );
+      const value = low - padding + (high - low + 2 * padding) * i / 4;
+      chart.append(vertical(value, 30, height - 50, "pair-grid"),
+        text(number(value, 3), x(value), height - 20, "pair-axis", "middle"));
     }
-    chart.append(
-      svg(
-        "text",
-        { x: 14, y: 22, class: "pair-axis" },
-        "Группа сетевых характеристик",
-      ),
-    );
-    chart.append(
-      svg(
-        "text",
-        { x: 970, y: 22, "text-anchor": "end", class: "pair-axis" },
-        mode === "pair_cosine"
-          ? "Вклад в косинус"
-          : "Вклад в преимущество перед другим соседом",
-      ),
-    );
+    chart.append(text("Группа сетевых характеристик", 14, 22),
+      text(mode === "pair_cosine" ? "Вклад в косинус" : "Вклад в преимущество перед другим соседом",
+        970, 22, "pair-axis", "end"));
     segments.forEach((row, index) => {
-      const y = 46 + index * 59,
-        left = Math.min(x(row.start), x(row.end)),
-        right = Math.max(x(row.start), x(row.end)),
-        w = Math.max(right - left, 1),
-        direction = row.value >= 0 ? 1 : -1;
-      chart.append(
-        svg(
-          "text",
-          { x: 285, y: y + 13, "text-anchor": "end", class: "pair-feature" },
-          row.label,
-        ),
-      );
-      chart.append(
-        svg(
-          "text",
-          { x: 285, y: y + 38, "text-anchor": "end", class: "pair-axis" },
-          `${report.traffic.a[row.key].flows} потоков · фон ${report.traffic.reference[row.key].flows}`,
-        ),
-      );
-      const tip = direction > 0 ? right : left,
-        tail = direction > 0 ? left : right,
-        shoulder = tip - direction * Math.min(11, w / 2);
-      chart.append(
-        svg("polygon", {
-          points: `${tail},${y} ${shoulder},${y} ${tip},${y + 19} ${shoulder},${y + 38} ${tail},${y + 38}`,
-          class: direction > 0 ? "pair-positive" : "pair-negative",
-        }),
-      );
-      chart.append(
-        svg(
-          "text",
-          {
-            x: w > 108 ? (left + right) / 2 : right + 9,
-            y: y + 24,
-            "text-anchor": w > 108 ? "middle" : "start",
-            class: w > 108 ? "pair-value-inside" : "pair-value",
-          },
-          signed(row.value),
-        ),
-      );
-      chart.append(
-        svg("line", {
-          x1: x(row.start),
-          x2: x(row.start),
-          y1: y + 38,
-          y2: y + 59,
-          class: "pair-connector",
-        }),
-      );
+      const y = 46 + index * 59, left = Math.min(x(row.start), x(row.end));
+      const right = Math.max(x(row.start), x(row.end)), width = Math.max(right - left, 1);
+      const direction = row.value >= 0 ? 1 : -1;
+      const tip = direction > 0 ? right : left, tail = direction > 0 ? left : right;
+      const shoulder = tip - direction * Math.min(11, width / 2);
+      chart.append(text(row.label, 285, y + 13, "pair-feature", "end"),
+        text(`${report.traffic.a[row.key].flows} потоков · фон ${report.traffic.reference[row.key].flows}`,
+          285, y + 38, "pair-axis", "end"),
+        svg("polygon", { points: `${tail},${y} ${shoulder},${y} ${tip},${y + 19} ${shoulder},${y + 38} ${tail},${y + 38}`,
+          class: direction > 0 ? "pair-positive" : "pair-negative" }),
+        text(signed(row.value), width > 108 ? (left + right) / 2 : right + 9, y + 24,
+          width > 108 ? "pair-value-inside" : "pair-value", width > 108 ? "middle" : "start"),
+        vertical(row.start, y + 38, y + 59, "pair-connector"));
     });
-    const labelY = height - 45;
-    chart.append(
-      svg("line", {
-        x1: x(output.base_value),
-        x2: x(output.base_value),
-        y1: height - 85,
-        y2: height - 35,
-        class: "pair-connector",
-      }),
-    );
-    chart.append(
-      svg(
-        "text",
-        { x: 14, y: labelY, class: "pair-baseline" },
-        `Фон: ${number(output.base_value)}`,
-      ),
-    );
-    chart.append(
-      svg(
-        "text",
-        { x: 970, y: labelY, "text-anchor": "end", class: "pair-baseline" },
-        `Результат: ${number(output.value)}`,
-      ),
-    );
-    if (!segments.length)
-      chart.append(
-        svg(
-          "text",
-          { x: 620, y: 70, "text-anchor": "middle", class: "pair-feature" },
-          "Вкладов, отличных от нуля, нет",
-        ),
-      );
+    chart.append(vertical(output.base_value, height - 85, height - 35, "pair-connector"),
+      text(`Фон: ${number(output.base_value)}`, 14, height - 45, "pair-baseline"),
+      text(`Результат: ${number(output.value)}`, 970, height - 45, "pair-baseline", "end"));
+    if (!segments.length) chart.append(text("Вкладов, отличных от нуля, нет", 620, 70, "pair-feature", "middle"));
     plot.replaceChildren(chart);
   }
   function protocols() {
-    traffic.replaceChildren(
-      el("h3", "Исходящий трафик по протоколам"),
-      el("p", "Объёмы и частота обмена в наблюдаемом срезе.", "lab-small"),
-    );
-    const legend = el("div", undefined, "pair-protocol-legend");
-    legend.append(
-      el("span", report.a, "pair-host-a"),
-      el("span", report.b, "pair-host-b"),
-    );
-    traffic.append(legend);
-    const measure = el("select");
-    measure.setAttribute("aria-label", "Показатель исходящего трафика");
-    for (const [value, label] of [
-      ["flows", "Количество потоков"],
-      ["sent_bytes", "Отправленные байты"],
-      ["packets", "Пакеты в обмене"],
-    ]) {
-      const option = el("option", label);
-      option.value = value;
-      measure.append(option);
-    }
-    measure.value = protocolMeasure;
-    measure.addEventListener("change", () => {
-      protocolMeasure = measure.value;
-      protocols();
-    });
-    traffic.append(measure);
+    find(".pair-protocol-legend .pair-host-a").textContent = report.a;
+    find(".pair-protocol-legend .pair-host-b").textContent = report.b;
+    const rows = find(".pair-protocol-rows");
+    rows.replaceChildren();
     const max = Math.max(
       1,
       ...report.traffic.a.slice(0, 4).map((row) => row[protocolMeasure]),
@@ -329,16 +123,10 @@
         line.append(track, el("span", number(item[protocolMeasure], 0)));
         row.append(line);
       }
-      traffic.append(row);
+      rows.append(row);
     }
-    traffic.append(
-      el(
-        "p",
-        "Каждая группа SHAP включает записи целиком: протокол, порты, собеседников, объёмы и время. Столбики справа — наблюдения; waterfall слева — ответ модели.",
-        "lab-small",
-      ),
-    );
   }
+
   function verify(data) {
     if (
       data.schema !== "pair-shap/1" ||

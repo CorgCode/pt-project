@@ -64,7 +64,8 @@
   gap: 18px;
   font-size: 13px;
 }
-.pair-measure select {
+.pair-measure select,
+.pair-protocols select {
   max-width: 100%;
   padding: 12px;
   border: 1px solid var(--model-line, #d4d7e1);
@@ -103,25 +104,16 @@
 .pair-negative {
   fill: #1679c1;
 }
-.pair-value-inside {
-  fill: white;
+.pair-value-inside, .pair-value, .pair-baseline {
   font-size: 20px;
   font-weight: 600;
-}
-.pair-value {
   fill: var(--model-ink, #171323);
-  font-size: 20px;
-  font-weight: 600;
 }
+.pair-value-inside { fill: white; }
 .pair-connector {
   stroke: var(--model-muted, #596076);
   stroke-width: 1;
   stroke-dasharray: 3 4;
-}
-.pair-baseline {
-  fill: var(--model-ink, #171323);
-  font-size: 20px;
-  font-weight: 600;
 }
 .pair-protocols {
   border-left: 1px solid var(--model-line, #d4d7e1);
@@ -209,9 +201,6 @@
 .pair-shap [data-error="true"] {
   color: #a7243e;
 }
-.pair-result[hidden] {
-  display: none;
-}
 @media (max-width: 850px) {
   .pair-explanation-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -269,16 +258,4 @@
 }
 .pair-shap [hidden] {
   display: none;
-}
-
-.pair-protocols select {
-  font: inherit;
-  font-size: 13px;
-  background: transparent;
-  color: inherit;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid var(--model-line, #d4d7e1);
-  border-radius: 8px;
 }
