@@ -4,6 +4,7 @@ ContainerName=@PREFIX@-inference
 Network=@PREFIX@-inference.network
 User=10001:10001
 ReadOnly=true
+Tmpfs=/tmp:rw,size=2g,mode=1777
 NoNewPrivileges=true
 DropCapability=all
 Volume=@STATE@/models:/models:ro
