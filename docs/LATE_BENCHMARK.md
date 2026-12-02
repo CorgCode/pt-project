@@ -5,7 +5,7 @@
 Подготовку и оценку выполняют существующие `pipeline.prepare`, `pipeline.reference` и `evaluation.submit`. Отдельных загрузчика, обучения, восстановления моделей и публикации таблицы нет.
 
 ```bash
-python -m pipeline.prepare run --netflow data/raw/netflow_day-02.bz2 data/raw/netflow_day-88.bz2 data/raw/netflow_day-89.bz2 data/raw/netflow_day-90.bz2 --config pipeline/late_config.json --output-dir runs/late_benchmark/data/processed
+python -m pipeline.prepare run --netflow data/raw/netflow_day-02.bz2 data/raw/netflow_day-88.bz2 data/raw/netflow_day-89.bz2 data/raw/netflow_day-90.bz2 --config pipeline/late_config.json --output-dir runs/late_benchmark/data/processed --data-kind lanl --source-note "LANL Unified Host and Network Dataset 2017, NetFlow"
 python -m pipeline.reference --processed-dir runs/late_benchmark/data/processed --output-dir runs/late_benchmark/data/reference
 python -m evaluation.submit --board runs/late_benchmark --all --force
 ```
