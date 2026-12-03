@@ -169,3 +169,49 @@ def test_builtin_vectors_stay_out_of_git_and_old_results_are_marked(board, monke
     submit.render()
     md = (board / "README.md").read_text(encoding="utf-8")
     assert "`behavioral`](" in md and "† — оценено прежней версией оценки" in md     # результат виден, но помечен
+
+
+def test_separate_board_keeps_repository_results_untouched(board, tmp_path, monkeypatch):
+    separate = tmp_path / "late-board"
+    shutil.copytree(board / "data", separate / "data")
+    original = submit.ROOT / "scoreboard/README.md"
+    before = original.read_bytes()
+    monkeypatch.setattr("sys.argv", ["evaluation.submit", "--board", str(separate), "--builtin", "random", "--jobs", "1"])
+    submit.main()
+    assert (separate / "results/random.json").is_file()
+    assert (separate / "scoreboard.csv").is_file()
+    assert not (board / "results").exists()
+    assert original.read_bytes() == before
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_declared_day90_cannot_be_missing_or_from_another_protocol(board, present):
+    ref = board / "data/reference"
+    path = ref / "test/manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["windows"]["test_day90"] = {"start": 7734600, "end": 7738200}
+    path.write_text(json.dumps(manifest))
+    if present:
+        later = ref / "test_day90"
+        later.mkdir()
+        (later / "manifest.json").write_text(json.dumps({"windows": {"test": {"start": 0, "end": 1}}}))
+    with pytest.raises((FileNotFoundError, ValueError), match="test_day90"):
+        submit.test_windows()
+
+
+def test_parallel_cli_uses_selected_board_and_keeps_default_results(board, monkeypatch):
+    import hashlib
+    submit.builtin(["random", "behavioral"])
+    default = submit.ROOT / "scoreboard"
+    def default_hashes():
+        paths = [default / "README.md", default / "scoreboard.csv", *(default / "results").glob("*.json")]
+        return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    before = default_hashes()
+    monkeypatch.setattr("sys.argv", ["evaluation.submit", "--board", str(board), "--all", "--jobs", "2", "--force"])
+    submit.main()
+    expected = hashlib.sha256((board / "data/reference/test/features.csv").read_bytes()).hexdigest()
+    for name in ("random", "behavioral"):
+        result = json.loads((board / "results" / (name + ".json")).read_text())
+        assert result["n_bootstrap"] == 0
+        assert result["reference_info"]["features_sha256"] == expected
+    assert default_hashes() == before
