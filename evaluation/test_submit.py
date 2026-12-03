@@ -197,3 +197,21 @@ def test_declared_day90_cannot_be_missing_or_from_another_protocol(board, presen
         (later / "manifest.json").write_text(json.dumps({"windows": {"test": {"start": 0, "end": 1}}}))
     with pytest.raises((FileNotFoundError, ValueError), match="test_day90"):
         submit.test_windows()
+
+
+def test_parallel_cli_uses_selected_board_and_keeps_default_results(board, monkeypatch):
+    import hashlib
+    submit.builtin(["random", "behavioral"])
+    default = submit.ROOT / "scoreboard"
+    def default_hashes():
+        paths = [default / "README.md", default / "scoreboard.csv", *(default / "results").glob("*.json")]
+        return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    before = default_hashes()
+    monkeypatch.setattr("sys.argv", ["evaluation.submit", "--board", str(board), "--all", "--jobs", "2", "--force"])
+    submit.main()
+    expected = hashlib.sha256((board / "data/reference/test/features.csv").read_bytes()).hexdigest()
+    for name in ("random", "behavioral"):
+        result = json.loads((board / "results" / (name + ".json")).read_text())
+        assert result["n_bootstrap"] == 0
+        assert result["reference_info"]["features_sha256"] == expected
+    assert default_hashes() == before

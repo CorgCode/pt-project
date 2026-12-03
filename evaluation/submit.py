@@ -246,6 +246,20 @@ def score(sub: Path) -> dict:
     return r
 
 
+def _use_board(board: Path) -> None:
+    global BOARD, DATA, SUBMISSIONS, RESULTS
+    BOARD = Path(board).resolve()
+    DATA, SUBMISSIONS, RESULTS = BOARD / "data", BOARD / "submissions", BOARD / "results"
+
+
+def _score_job(job):
+    # spawn импортирует модуль заново: пути и параметры передаём явно.
+    global N_BOOT, SEED
+    folder, board, N_BOOT, SEED = job
+    _use_board(board)
+    return score(folder)
+
+
 def is_fresh(sub: Path) -> bool:
     f = RESULTS / f"{sub.name}.json"
     return f.exists() and json.loads(f.read_text(encoding="utf-8")).get("inputs_sha256") == _sha(*_inputs(sub))
@@ -454,7 +468,6 @@ def builtin(names: list[str], dim: int = 16, jobs: int = 1, force: bool = False)
 
 
 def main() -> None:
-    global BOARD, DATA, SUBMISSIONS, RESULTS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--board", type=Path, default=BOARD, help="отдельная папка data/, submissions/, results/ и таблицы")
     ap.add_argument("submission", nargs="*", type=Path, help="папки scoreboard/submissions/<метод>")
@@ -464,8 +477,7 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=None,
                     help="сколько процессов (по умолчанию — по ядрам и памяти: на M2 с 8 ГБ и часе train — 2 на обучение, 4 на оценку)")
     a = ap.parse_args()
-    BOARD = a.board.resolve()
-    DATA, SUBMISSIONS, RESULTS = BOARD / "data", BOARD / "submissions", BOARD / "results"
+    _use_board(a.board)
     from pipeline import speed
     if a.builtin:
         builtin(a.builtin, jobs=a.jobs or speed.default_jobs(gb_per_job=_train_gb(processed_dir())), force=a.force)
@@ -473,7 +485,9 @@ def main() -> None:
     if a.all or a.builtin:
         todo += sorted(d for d in SUBMISSIONS.iterdir() if d.is_dir() and (d / "embeddings.csv").exists())
     todo = [d for d in dict.fromkeys(todo) if a.force or a.submission.count(d) or not is_fresh(d)]
-    for d, r, secs in speed.run_parallel(score, todo, a.jobs or speed.default_jobs(gb_per_job=1.5), "оценка"):
+    jobs = [(d, BOARD, N_BOOT, SEED) for d in todo]
+    for job, r, secs in speed.run_parallel(_score_job, jobs, a.jobs or speed.default_jobs(gb_per_job=1.5), "оценка"):
+        d = job[0]
         print(f"оценено за {secs:.0f} с: {d.name}  " + ", ".join(f"{s['title']}: {s['value']:.3f}" for s in r["summary"]
                                                              if s["value"] is not None))
     render()
