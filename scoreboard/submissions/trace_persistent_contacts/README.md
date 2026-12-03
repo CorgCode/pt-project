@@ -19,3 +19,71 @@ TRACE обучается сближать наблюдения одного хо
 ## Ограничения
 
 Day 13 использовался многократно, поэтому его результат характеризует разработку. На нём дополнительный блок увеличил New partners MRR примерно на 0,0099, при этом Identity Top‑1 почти не изменился. Оценка относится к фиксированной когорте. Для повторения обучения и полного экспорта требуются локальные данные и параметры составляющих моделей.
+
+## Воспроизведение
+
+Код метода находится в [пакете `methods.graph.trace_persistent_contacts`](../../../methods/graph/trace_persistent_contacts/).
+Команды запускаются из корня репозитория в окружении с зависимостями
+`requirements.txt` и `requirements-ml.txt`. Проверенный экспорт выполнен на
+CPU с Python 3.12.3, NumPy 2.5.5, pandas 3.1.1, SciPy 1.18.1,
+scikit-learn 1.9.1 и PyTorch 2.15.0+cpu.
+
+Подготовьте локальный каталог с разрешённой копией LANL NetFlow.
+Инструкция по данным находится в [документации LANL](../../../experiments/lanl/README.md).
+Перед подготовкой задайте в PT_TRACE_SOURCE_NOTE фактический источник
+и дату получения файлов.
+Результаты подготовки и веса хранятся локально. Чтобы получить веса,
+выполните приведённые ниже команды обучения на разрешённой копии данных.
+
+```bash
+export PT_TRACE_RAW="$PWD/data/raw"
+export PT_TRACE_WORK="$PWD/runs/trace_persistent_contacts"
+export PT_TRACE_PROCESSED="$PT_TRACE_WORK/processed"
+
+python -m pipeline.prepare run \
+  --netflow "$PT_TRACE_RAW/netflow_day-02.bz2" \
+  --config experiments/lanl/config_day02.json \
+  --output-dir "$PT_TRACE_PROCESSED" --data-kind lanl \
+  --source-note "${PT_TRACE_SOURCE_NOTE:?Укажите источник и дату получения LANL}"
+python -m pipeline.reference --processed-dir "$PT_TRACE_PROCESSED" \
+  --output-dir "$PT_TRACE_WORK/source_reference" --pairs-per-anchor 10
+
+python -m methods.graph.trace_persistent_contacts.history
+python -m methods.graph.trace_persistent_contacts.train_trace \
+  --first-day 2 --last-day 12 --epochs 30 --pairs-per-epoch 96 \
+  --behavior-weight 10 --name full_v1
+python -m methods.graph.trace_persistent_contacts.predictive
+python -m methods.graph.trace_persistent_contacts fit-graph
+
+python -m methods.graph.trace_persistent_contacts.dev_reference --days 13
+python -m methods.graph.trace_persistent_contacts export \
+  --days 2 13 --out "$PT_TRACE_WORK/dev_export"
+python -m methods.graph.trace_persistent_contacts check-dev \
+  --out "$PT_TRACE_WORK/dev_export" \
+  --fit-reference "$PT_TRACE_WORK/source_reference/validation"
+```
+
+Для повторного экспорта с готовыми весами укажите `PT_TRACE_WORK` с
+артефактами по путям из таблицы и выполните команды `export` и `check-dev`.
+Day 13 используется для development, Days 14–16 — для финальной оценки.
+На каждом из этих дней используется окно 12:30–13:30 по шкале датасета.
+Для финального экспорта зафиксированной модели передайте `--days 2 14 15 16`
+и выберите отдельный каталог `--out`. Официальная таблица оценивает
+приложенные CSV штатным оценщиком.
+
+| Артефакт относительно `PT_TRACE_WORK` | SHA-256 исходного прогона |
+|---|---|
+| `models/full_v1.pt` | `69f2d01990af2ed1085683ee86482278b47a70a5bc4709d847ec56bce1ed8469` |
+| `graph_sweep_v1/projection_reg1.npz` | `aede22f26b391e24e5edb20d3993a8792f5618c17def6e799e94fbc79ff4c7e8` |
+| `predictive_graph_v1/model.pt` | `f2e5a5a55e0d49626245f7c8efdb78481c1a15855177f372310a89bc0857a257` |
+| `persistent_contacts_identity_v1/partner_weights.csv` | `1be0dbd4d3c7cdfe9186066bc7c457482d635bf43dae3071d2390adac3c68057` |
+
+TPG обучался 30 эпох с seed 42, шириной скрытого слоя 768 и выходом
+в 256 координат. Строки экспорта соответствуют фиксированной когорте
+из 6 453 хостов; для добавления строки нового хоста требуется
+переопределить когорту и отдельно проверить метод.
+
+Повторный экспорт из кода этой ветки с исходными весами дал **60,480718**
+на Day 13. Предыдущий компактный экспорт дал **60,470055**. Переобучение
+с нуля при этой проверке не выполнялось. Результат приложенных векторов
+в GitHub Actions на Days 14–16 — **58,2**.
