@@ -165,3 +165,34 @@ def test_predict_waits_for_encoder_instead_of_returning_busy_503(monkeypatch):
                 assert response.status_code == 200, response.text
                 assert response.json()["provenance"]["method"] == "traffic_profile"
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("damage", ["distance", "background"])
+def test_distance_and_background_validation_against_saved_model_vectors(damage):
+    from pathlib import Path
+    import hashlib
+    result = json.loads((Path(__file__).resolve().parents[2] /
+                         "noomo-ui/model/assets/leader-day90-pair.json").read_text())
+    cosine = result["outputs"]["pair_cosine"]
+    result["outputs"]["pair_distance"] = {
+        "value": 1 - cosine["value"], "base_value": 1 - cosine["base_value"],
+        "contributions": [{**row, "value": -row["value"]} for row in cosine["contributions"]],
+    }
+    result["background_hosts"] = [result["reference"]]
+    ticket = {"a": result["a"], "b": result["b"], "digest": result["input_sha256"]}
+
+    def seal():
+        data = {key: value for key, value in result.items() if key != "sha256"}
+        result["sha256"] = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    seal()
+    validate_explanation(result, ticket)
+    if damage == "distance":
+        # Still additive, but no longer the distance between the returned embeddings.
+        result["outputs"]["pair_distance"]["base_value"] += .1
+        result["outputs"]["pair_distance"]["value"] += .1
+    else:
+        result["background_hosts"] = [result["a"]]
+    seal()
+    with pytest.raises(ValueError, match="Distance SHAP|background sample"):
+        validate_explanation(result, ticket)

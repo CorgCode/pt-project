@@ -26,7 +26,7 @@
     pair = null,
     currentModel = null,
     generation = 0,
-    mode = "pair_cosine",
+    mode = "pair_distance",
     protocolMeasure = "flows";
   const find = (selector) => root.querySelector(selector);
   const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
@@ -45,6 +45,19 @@
     const item = el("div");
     item.append(el("span", label), el("strong", value));
     return item;
+  }
+  function distance(data) {
+    const cosine = data.outputs.pair_cosine;
+    return data.outputs.pair_distance || {
+      value: 1 - cosine.value,
+      base_value: 1 - cosine.base_value,
+      additivity_error: -cosine.additivity_error,
+      contributions: cosine.contributions.map(row => ({ ...row, value: -row.value })),
+    };
+  }
+  function effect(value) {
+    return mode === "pair_distance" ? (value < 0 ? "сближает" : "разводит")
+      : (value > 0 ? "за этого соседа" : "за альтернативу");
   }
   function waterfall(output) {
     const groups = output.contributions.filter(row => Math.abs(row.value) > 1e-10)
@@ -66,14 +79,14 @@
     const vertical = (value, top, bottom, cls) =>
       svg("line", { x1: x(value), x2: x(value), y1: top, y2: bottom, class: cls });
     chart.append(svg("title", {}, "Вклады групп трафика в результат настоящей модели"),
-      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)}`).join("; ")));
+      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)} — ${effect(row.value)}`).join("; ")));
     for (let i = 0; i < 5; i++) {
       const value = low - padding + (high - low + 2 * padding) * i / 4;
       chart.append(vertical(value, 30, height - 50, "pair-grid"),
         text(number(value, 3), x(value), height - 20, "pair-axis", "middle"));
     }
     chart.append(text("Группа сетевых характеристик", 14, 22),
-      text(mode === "pair_cosine" ? "Вклад в косинус" : "Вклад в преимущество перед другим соседом",
+      text(mode === "pair_distance" ? "Вклад в расстояние" : "Вклад в преимущество перед другим соседом",
         970, 22, "pair-axis", "end"));
     segments.forEach((row, index) => {
       const y = 46 + index * 59, left = Math.min(x(row.start), x(row.end));
@@ -82,7 +95,7 @@
       const tip = direction > 0 ? right : left, tail = direction > 0 ? left : right;
       const shoulder = tip - direction * Math.min(11, width / 2);
       chart.append(text(row.label, 285, y + 13, "pair-feature", "end"),
-        text(`${report.traffic.a[row.key].flows} потоков · фон ${report.traffic.reference[row.key].flows}`,
+        text(effect(row.value),
           285, y + 38, "pair-axis", "end"),
         svg("polygon", { points: `${tail},${y} ${shoulder},${y} ${tip},${y + 19} ${shoulder},${y + 38} ${tail},${y + 38}`,
           class: direction > 0 ? "pair-positive" : "pair-negative" }),
@@ -127,6 +140,15 @@
     }
   }
 
+  function verifyDistance(data) {
+    if (!data.outputs.pair_distance) return;
+    const cosine = data.outputs.pair_cosine, result = data.outputs.pair_distance;
+    if (Math.abs(result.value - (1 - cosine.value)) > 1e-8 ||
+        Math.abs(result.base_value - (1 - cosine.base_value)) > 1e-8 ||
+        result.contributions.some((row, i) => row.key !== cosine.contributions[i].key ||
+          Math.abs(row.value + cosine.contributions[i].value) > 1e-8))
+      throw Error("Вклады расстояния не соответствуют косинусному сходству.");
+  }
   function verify(data) {
     if (
       data.schema !== "pair-shap/1" ||
@@ -134,7 +156,7 @@
       data.model?.method !== "multiday_codebook"
     )
       throw Error("Это не проверенный SHAP-расчёт multiday_codebook.");
-    for (const name of ["pair_cosine", "nearest_margin"]) {
+    for (const name of ["pair_cosine", "nearest_margin", ...(data.outputs?.pair_distance ? ["pair_distance"] : [])]) {
       const output = data.outputs[name];
       if (
         !output ||
@@ -155,37 +177,40 @@
   }
   function render(data) {
     verify(data);
+    verifyDistance(data);
     report = data;
     body.hidden = false;
     title.textContent = `${data.a} → ${data.b}`;
     provenance.textContent = `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств в сравнении${data.data_window ? " · LANL, день " + data.data_window.day + " · срез из " + number(data.data_window.flows, 0) + " потоков" : ""}`;
-    const output = data.outputs[mode],
+    const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
       margin = data.outputs.nearest_margin.value;
     facts.replaceChildren(
-      fact("Сходство пары", number(data.outputs.pair_cosine.value)),
+      fact("Расстояние пары", number(distance(data).value)),
       fact("Место соседа", `${data.rank} из ${data.population.length - 1}`),
       fact("Отрыв от " + data.runner, signed(margin)),
     );
     waterfall(output);
     protocols();
     caption.textContent =
-      mode === "pair_cosine"
-        ? `Положительный вклад повышает косинус, отрицательный снижает. Фон ${number(output.base_value)} + сумма восьми вкладов = ${number(output.value)}.`
+      mode === "pair_distance"
+        ? `Расстояние = 1 − косинусное сходство: меньше — ближе. Отрицательный вклад сближает пару, положительный разводит. Фон ${number(output.base_value)} + сумма вкладов = ${number(output.value)}.`
         : `Объясняется cos(${data.a}, ${data.b}) − cos(${data.a}, ${data.runner}). ${Math.abs(margin) < 1e-7 ? "У двух соседей практически одинаковая близость; единственного победителя нет." : margin > 0 ? "Положительный отрыв означает преимущество выбранного соседа." : "Выбранный сосед уступает альтернативе."}`;
     detailContent.replaceChildren(
       el(
         "p",
-        `Фон — трафик устройства ${data.reference} из того же окна. В записях выбранного устройства восемь групп трафика последовательно заменялись фоновыми; каждый раз заново запускался исходный encoder. Остальной трафик, список устройств и границы окна фиксированы.`,
+        `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} Восемь групп трафика выбранного устройства заменялись фоновыми с повторным запуском encoder. Остальной трафик, список устройств и окно фиксированы.`,
       ),
       el(
         "p",
         `Точный групповой SHAP, ${data.model_calls} вычислений модели. Аддитивная погрешность: ${Number(output.additivity_error).toExponential(2)}. Это объяснение относительно выбранного фона, а не причинный эффект протокола.`,
       ),
     );
+    if (!data.outputs.pair_distance) detailContent.append(el("p",
+      "Для сохранённого примера расстояние и его вклады получены точным преобразованием 1 − сходство: знаки SHAP инвертированы, модель повторно не запускалась."));
     const table = el("table"),
       head = el("thead"),
       header = el("tr");
-    for (const text of ["Группа", "Вклад в сходство", "Вклад в выбор соседа"])
+    for (const text of ["Группа", "Вклад в расстояние", "Вклад в выбор соседа"])
       header.append(el("th", text));
     head.append(header);
     const tbody = el("tbody");
@@ -193,7 +218,7 @@
       const tr = el("tr");
       tr.append(
         el("th", row.label),
-        el("td", signed(row.value)),
+        el("td", signed(-row.value)),
         el("td", signed(data.outputs.nearest_margin.contributions[i].value)),
       );
       tbody.append(tr);

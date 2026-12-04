@@ -27,7 +27,7 @@ def validate_explanation(result, ticket):
     actual = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if result.get("sha256") != actual:
         raise ValueError("Explanation checksum mismatch")
-    for key in ("pair_cosine", "nearest_margin"):
+    for key in ("pair_cosine", "nearest_margin", *(["pair_distance"] if "pair_distance" in result["outputs"] else [])):
         output = result["outputs"][key]
         contributions = output["contributions"]
         values = [output["base_value"], output["value"], *[row["value"] for row in contributions]]
@@ -35,6 +35,13 @@ def validate_explanation(result, ticket):
                 or any(type(value) not in (int, float) or not math.isfinite(value) for value in values)
                 or abs(values[0] + sum(values[2:]) - values[1]) > 1e-8):
             raise ValueError("Invalid SHAP additivity or feature alignment")
+    if "pair_distance" in result["outputs"]:
+        distance, cosine = result["outputs"]["pair_distance"], result["outputs"]["pair_cosine"]
+        if (abs(distance["value"] - (1 - cosine["value"])) > 1e-8
+                or abs(distance["base_value"] - (1 - cosine["base_value"])) > 1e-8
+                or any(abs(a["value"] + b["value"]) > 1e-8
+                       for a, b in zip(distance["contributions"], cosine["contributions"], strict=True))):
+            raise ValueError("Distance SHAP differs from cosine SHAP")
     model = result["model"]
     if model.get("method") != "multiday_codebook" or model.get("dimensions") != 896:
         raise ValueError("Expected the frozen multiday_codebook")
@@ -50,6 +57,12 @@ def validate_explanation(result, ticket):
             or result["reference"] in {ticket["a"], ticket["b"]}
             or not {ticket["a"], ticket["b"], result["runner"], result["reference"]} <= set(vectors)):
         raise ValueError("Explanation population differs from embeddings")
+    background = result.get("background_hosts")
+    if background is not None and (not isinstance(background, list) or not 1 <= len(background) <= 5
+            or len(set(background)) != len(background) or len(background) != result["background_size"]
+            or result["reference"] != background[0] or not set(background) <= set(vectors)
+            or set(background) & {ticket["a"], ticket["b"]}):
+        raise ValueError("Invalid explanation background sample")
     a = vectors[ticket["a"]]
     scores = {host: sum(x * y for x, y in zip(a["v"], row["v"])) / (a["norm"] * row["norm"])
               for host, row in vectors.items() if host != ticket["a"]}

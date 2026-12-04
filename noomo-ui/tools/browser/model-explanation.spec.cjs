@@ -13,8 +13,10 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
   await expect(root).toContainText('multiday_codebook');
   await expect(root).toContainText('1 из 117');
-  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,4153/);
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,5847/);
   await expect(root).toContainText('265');
+  await expect(root).toContainText('сближает');
+  await expect(root).toContainText('разводит');
   await expect(root).toContainText(/1\s?455/);
   const axisSize = await root.locator('.pair-axis').first().evaluate(node =>
     parseFloat(getComputedStyle(node).fontSize) * node.getScreenCTM().a);
@@ -66,7 +68,7 @@ for (const width of [375, 1440]) test(`concise lab keeps navigation and comparis
   await expect(page.locator('.lab-intro-copy p')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Открыть пример', exact: false })).toBeInViewport();
   await expect(page.locator('#lab-neighbors-chart, #profile-fingerprint, .lab-entry')).toHaveCount(0);
-  await expect(page.locator('a[href="/model/"]')).toHaveCount(2);
+  await expect(page.locator('.lab-boundary')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('lab-intro.png') });
   const nav = page.getByRole('navigation', { name: 'Разделы лаборатории' });
   await nav.getByRole('link', { name: 'Контакты', exact: true }).click();
