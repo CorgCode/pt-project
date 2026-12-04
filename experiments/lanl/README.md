@@ -22,6 +22,8 @@ python -m pipeline.reference --processed-dir $W/lanl/processed --output-dir $W/l
 
 Окна: train — 1 час, validation и test — по 30 минут. Когорта — хосты с ≥ 300 событиями в train (≈ 6 450).
 
+[Абляция портов на LANL Day 02 (#43)](../../results/lanl_day02/port_ablation.md) — сравнение на общем эталоне и команда воспроизведения.
+
 ## 3. Обучить и оценить
 
 ```bash
