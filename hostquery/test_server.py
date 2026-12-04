@@ -8,9 +8,11 @@ from __future__ import annotations
 import hashlib
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from hostquery.analytics import _cluster_mapping
 from hostquery.errors import HostQueryError
 from hostquery.server import ENDPOINTS, create_app, normalize_origins
 from hostquery.store import Dataset, RunStore, open_dataset, sha256_file
@@ -158,6 +160,22 @@ def test_transitions_compare_two_windows(running):
     assert all({"before", "after", "overlap"} <= set(pair) for pair in body["cluster_mapping"])
     # Второе окно — в происхождении, как у changes.
     assert body["provenance"]["compare"]["after_sha256"]
+
+
+def test_cluster_mapping_overlap_counts_only_stable_hosts():
+    transitions = pd.DataFrame({
+        "cluster_before": [0, 0, 0, 1, 1, 0],
+        "cluster_after": [0, 0, 1, 1, 0, 0],
+        "mapped_after": [0, 0, 0, 1, 1, -1],
+        "transition_type": ["stable", "stable", "changed", "stable", "changed", "to_noise"],
+    })
+
+    # Хосты, ушедшие в другой кластер или в шум, в overlap не входят: у пары (0, 0)
+    # остаётся два stable-хоста, у пары (1, 1) — один.
+    assert _cluster_mapping(transitions) == [
+        {"before": 0, "after": 0, "overlap": 2},
+        {"before": 1, "after": 1, "overlap": 1},
+    ]
 
 
 @pytest.fixture(scope="module")

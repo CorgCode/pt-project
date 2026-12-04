@@ -139,11 +139,18 @@ def _window_frames(before: Dataset, after: Dataset) -> tuple[pd.DataFrame, pd.Da
 
 
 def _cluster_mapping(transitions: pd.DataFrame) -> list[dict]:
-    """Пары сопоставленных кластеров и число сохранённых ими общих хостов."""
-    mapped = transitions[transitions["mapped_after"] != NOISE]
-    if mapped.empty:
+    """Пары сопоставленных кластеров и число хостов, реально оставшихся в паре.
+
+    ``mapped_after`` — это ожидаемая метка после сопоставления, а не фактическая.
+    Поэтому брать все строки с ``mapped_after != NOISE`` нельзя: туда попадут хосты,
+    которые ушли в другой кластер. Overlap пары — только хосты, у которых фактическая
+    ``cluster_after`` совпала с ``mapped_after`` (тип ``stable``).
+    """
+    stable = transitions[(transitions["mapped_after"] != NOISE)
+                         & (transitions["cluster_after"] == transitions["mapped_after"])]
+    if stable.empty:
         return []
-    counts = mapped.groupby(["cluster_before", "mapped_after"], sort=True).size()
+    counts = stable.groupby(["cluster_before", "mapped_after"], sort=True).size()
     return [{"before": int(before), "after": int(after), "overlap": int(count)}
             for (before, after), count in counts.items()]
 

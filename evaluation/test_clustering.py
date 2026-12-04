@@ -123,6 +123,45 @@ def test_evaluate_adds_clustering_metric(reference, processed, tmp_path):
     assert all(str(h) in detail["assignments"] for h in cohort)
 
 
+def test_evaluate_adds_optional_cluster_transition_metric(reference, processed, tmp_path):
+    from pipeline.data import ProcessedData
+
+    cohort = ProcessedData(processed).cohort
+    rng = np.random.default_rng(7)
+    before = pd.DataFrame(rng.normal(size=(len(cohort), 8)),
+                          index=pd.Index(cohort, name="host_id")).add_prefix("emb_")
+    after = pd.DataFrame(rng.normal(size=(len(cohort), 8)),
+                         index=pd.Index(cohort, name="host_id")).add_prefix("emb_")
+    before_path, after_path = tmp_path / "before.csv", tmp_path / "after.csv"
+    before.to_csv(before_path)
+    after.to_csv(after_path)
+
+    r = run(before_path, reference / "test", "random", n_boot=0, seed=0,
+            later_embeddings=after_path)
+    assert r["metric_status"]["cluster_transitions"] == "ok"
+    assert 0.0 <= r["metrics"]["clustering_transition_rate"] <= 1.0
+    assert r["metrics"]["clustering_anomalous_transitions"] >= 0
+    detail = r["metric_details"]["cluster_transitions"]
+    assert detail["n_common_hosts"] == len(cohort) and len(detail["items"]) == len(cohort)
+    row = next(s for s in r["summary"] if s["metric"] == "clustering_transition_rate")
+    assert row["required"] is False and row["chance"] is None
+
+
+def test_transition_metric_needs_later_window_but_stays_optional(reference, processed, tmp_path):
+    from pipeline.data import ProcessedData
+
+    cohort = ProcessedData(processed).cohort
+    emb = pd.DataFrame(np.random.default_rng(8).normal(size=(len(cohort), 8)),
+                       index=pd.Index(cohort, name="host_id")).add_prefix("emb_")
+    path = tmp_path / "emb.csv"
+    emb.to_csv(path)
+
+    r = run(path, reference / "test", "random", n_boot=0, seed=0)
+    assert r["metric_status"]["cluster_transitions"].startswith("unavailable")
+    row = next(s for s in r["summary"] if s["metric"] == "clustering_transition_rate")
+    assert row["value"] is None and row["required"] is False
+
+
 def test_cluster_embeddings_reports_external_labels_for_model():
     rng = np.random.default_rng(5)
     emb = _blob_emb(rng, [[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 5.0]], n_per_cluster=40)
