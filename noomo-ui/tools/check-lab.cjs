@@ -8,20 +8,20 @@ async function check(){
  const charts=[];w.Chart=class{static defaults={font:{}};constructor(canvas,config){assert(canvas.isConnected);this.data=config.data;this.options=config.options;this.type=config.type;charts.push(this);}update(){}};
  const run=file=>w.eval(fs.readFileSync(path.join(root,file),'utf8'));
  run('product-data.js');run('lab/core.js');run('lab/lab.js');
- assert.equal(d.documentElement.lang,'ru');assert.equal(charts.length,2);assert.equal(w.__ptLabState.dataset.length,11);assert.equal(w.__ptLabState.kind,'flows');
+ assert.equal(d.documentElement.lang,'ru');assert.equal(charts.length,1);assert.equal(w.__ptLabState.dataset.length,11);assert.equal(w.__ptLabState.kind,'flows');
  assert.equal(d.querySelectorAll('#neighbor-network [role=button]').length,6);
- assert(!d.getElementById('hero-map'));assert(d.querySelectorAll('#profile-fingerprint rect').length>0);
+ assert(!d.getElementById('hero-map'));assert(!d.getElementById('profile-fingerprint'));assert(!d.getElementById('lab-neighbors-chart'));
  const canvas=d.getElementById('neighbor-network'),box=()=>canvas.getAttribute('viewBox').split(' ').map(Number);
  const initialSpan=box()[2];d.getElementById('zoom-in').click();assert(box()[2]<initialSpan);d.getElementById('reset-map').click();assert.equal(box()[2],initialSpan);
  const before=box()[0];canvas.dispatchEvent(new w.MouseEvent('pointerdown',{button:0,clientX:10,clientY:20}));canvas.dispatchEvent(new w.MouseEvent('pointermove',{clientX:60,clientY:20}));canvas.dispatchEvent(new w.MouseEvent('pointerup'));assert(box()[0]<before);
  canvas.dispatchEvent(new w.MouseEvent('pointerdown',{button:0,clientX:10,clientY:20}));canvas.dispatchEvent(new w.MouseEvent('pointerup'));d.getElementById('reset-map').click();
- const cell=d.querySelector('#profile-fingerprint rect');cell.dispatchEvent(new w.Event('focus'));assert.match(d.getElementById('fingerprint-readout').textContent,/Координата/);
+
 
  assert(!d.querySelector('script[src*="three"],script[src*="pt-page"],iframe'),'no rejected 3D shell');
  for(const el of d.querySelectorAll('script[src],link[href],img[src],audio[src]')){const url=el.getAttribute('src')||el.getAttribute('href');assert(fs.statSync(path.join(root,url.split('?')[0])).size>0,url);}
  const ids=[...d.querySelectorAll('[id]')].map(x=>x.id);assert.equal(ids.length,new Set(ids).size);
  const first=w.__ptLabState.selected.id;d.querySelector('#lab-neighbor-buttons button').click();assert.notEqual(w.__ptLabState.selected.id,first);
- assert.equal(charts[0].data.datasets[0].data[0],w.__ptLabState.near[0].score);
+ assert.equal(charts[0].data.datasets[0].data[0],w.__ptLabState.selected.v[0]);
  const next=w.__ptLabState.near[1].host.id;d.getElementById('compare-host').value=next;d.getElementById('compare-host').dispatchEvent(new w.Event('change'));assert.equal(w.__ptLabState.comparator.id,next);
  const target=w.__ptLabState.near[0].host.id;d.querySelector('#neighbor-network .clear-node:not(.is-selected)').dispatchEvent(new w.MouseEvent('click',{bubbles:true}));assert.equal(w.__ptLabState.selected.id,target);
  const keyboardTarget=w.__ptLabState.near[0].host.id;d.querySelector('#neighbor-network .clear-node:not(.is-selected)').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal(w.__ptLabState.selected.id,keyboardTarget);
@@ -32,7 +32,7 @@ async function check(){
 assert.equal(d.querySelectorAll('#neighbor-network [role=button]').length,3);
  await upload('host_id,emb_0\na,bad\nb,1');assert.equal(w.__ptLabState.dataset.length,3);assert.equal(d.getElementById('lab-status').dataset.error,'true');
  await upload('anything','large.csv',4*1024*1024);assert.match(d.getElementById('lab-status').textContent,/слишком большой/);
- const header='host_id,'+Array.from({length:1024},(_,i)=>'emb_'+i).join(',');await upload(header+'\na,'+Array(1024).fill(1).join(',')+'\nb,'+Array(1024).fill(2).join(','));assert.equal(w.__ptLabState.stats.dimensions,1024);assert(Math.abs(w.__ptLabState.near[0].score-1)<1e-12);assert.equal(d.querySelectorAll('#profile-fingerprint rect').length,64);
+ const header='host_id,'+Array.from({length:1024},(_,i)=>'emb_'+i).join(',');await upload(header+'\na,'+Array(1024).fill(1).join(',')+'\nb,'+Array(1024).fill(2).join(','));assert.equal(w.__ptLabState.stats.dimensions,1024);assert(Math.abs(w.__ptLabState.near[0].score-1)<1e-12);assert.equal(d.getElementById('lab-features-chart').closest('figure').hidden,true);
  for(const csv of ['host_id,emb_0\na,0\nb,1','host_id,emb_0\na,1\na,2','host_id,emb_1\na,1\nb,2','src,dst,bytes\na,b,-1','src,dst\n"broken,b','host_id,emb_0\na,Infinity\nb,1'])assert.throws(()=>w.PTLab.parseCSV(csv));
  assert.equal(w.PTLab.parseCSV('src,dst\n'+'a,b\n'.repeat(10000)).stats.flows,10000);assert.throws(()=>w.PTLab.parseCSV('src,dst\n'+'a,b\n'.repeat(10001)));assert.throws(()=>w.PTLab.parseCSV('src,dst,bytes\na,b,1e308\na,b,1e308'));
  const parsed=w.PTLab.parseCSV('\uFEFFhost_id;emb_0;emb_1\n"a;one";1;0\nb;0;1');assert.equal(parsed.dataset[0].id,'a;one');
@@ -46,10 +46,16 @@ assert.equal(d.querySelectorAll('#neighbor-network [role=button]').length,3);
  d.querySelector('.directory-row .directory-actions button:last-child').click();assert.equal(w.__ptLabState.comparator.id,'b');
  d.getElementById('host-search').value='not-present';d.getElementById('host-search').dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.directory-row').length,0);
  d.getElementById('host-search').value='';d.getElementById('host-search').dispatchEvent(new w.Event('input'));
- let blob;w.URL.createObjectURL=b=>{blob=b;return 'blob:local';};w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){};d.getElementById('export-neighbors').click();assert(blob);
+ let blob;w.URL.createObjectURL=b=>{blob=b;return 'blob:local';};w.URL.revokeObjectURL=()=>{};const nativeAnchorClick=w.HTMLAnchorElement.prototype.click;w.HTMLAnchorElement.prototype.click=function(){};d.getElementById('export-neighbors').click();assert(blob);
  const csv=await new Promise(resolve=>{const r=new w.FileReader();r.onload=()=>resolve(r.result);r.readAsText(blob);});assert.match(csv,/source_host,neighbor_host,cosine_similarity/);assert.equal(csv.split('\n').length,3);
  d.getElementById('export-report').click();const reportHTML=await new Promise(resolve=>{const reader=new w.FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(blob);});const report=new JSDOM(reportHTML).window.document;assert(report.querySelector('svg'));assert.equal(report.querySelectorAll('script').length,0);assert.match(report.querySelector('h1').textContent,/Разбор устройства/);assert.match(report.body.textContent,/Результат не получен запуском/);
  d.getElementById('view-similar').click();assert.equal(d.querySelectorAll('#neighbor-network .clear-node').length,3);assert.equal(d.getElementById('network-status').hidden,true);
+ w.HTMLAnchorElement.prototype.click=nativeAnchorClick;
+ assert.equal(d.querySelectorAll('.lab-intro-copy p').length,1);
+ assert.equal(d.querySelectorAll('a[href="/model/"]').length,2);
+ assert.equal(d.querySelectorAll('a[href="/lab/workspace/"]').length,1);
+ assert.equal(d.querySelectorAll('#soc-scenarios a').length,4);
+ assert(!d.querySelector('.lab-entry,.fingerprint-details,.soc-limit,.pt-site-journey'));
  assert(d.getElementById('soc-overview'));assert.equal(d.querySelectorAll('[data-soc-task]').length,4);
  d.querySelector('[data-soc-task=traffic]').click();assert.equal(d.getElementById('view-traffic').getAttribute('aria-pressed'),'true');
  d.querySelector('[data-soc-task=understand]').click();assert.equal(d.getElementById('view-similar').getAttribute('aria-pressed'),'true');
@@ -60,6 +66,6 @@ assert.equal(d.querySelectorAll('#neighbor-network [role=button]').length,3);
  await upload('host_id,emb_0,emb_1\na,1,0\nb,0,1');d.querySelector('[data-soc-task=traffic]').click();assert.equal(w.__ptLabState.kind,'vectors');assert.match(d.getElementById('soc-task-status').textContent,/нужен журнал/);
  let release;const pending=new Promise(resolve=>release=resolve);Object.defineProperty(d.getElementById('csv-file'),'files',{configurable:true,value:[{name:'late.csv',size:80,text:()=>pending}]});d.getElementById('csv-file').dispatchEvent(new w.Event('change'));
  d.querySelector('[data-preset=flows]').click();release('host_id,emb_0\na,1\nb,2');await new Promise(setImmediate);assert.equal(w.__ptLabState.kind,'flows');assert.equal(w.__ptLabState.dataset.length,11);
- dom.window.close();console.log('PASS: /lab/ live selection, clickable labeled SVG, observed traffic, search/export, two charts, zoom/pan/fingerprint, deterministic grouping, CSV imports/errors/1024D, safe rendering and responsive neighborhood');
+ dom.window.close();console.log('PASS: /lab/ live selection, clickable labeled SVG, observed traffic, search/export, one feature chart, zoom/pan, deterministic grouping, CSV imports/errors/1024D, safe rendering and responsive neighborhood');
 }
 module.exports=check;if(require.main===module)check().catch(e=>{console.error(e);process.exitCode=1;});

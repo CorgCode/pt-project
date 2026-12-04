@@ -57,3 +57,26 @@ test('invalid SHAP values produce an error instead of a convincing plot', async 
   await expect(page.locator('#model-attribution [role="status"]')).toContainText('не складываются');
   await expect(page.locator('#model-attribution .pair-result')).toBeHidden();
 });
+
+for (const width of [375, 1440]) test(`concise lab keeps navigation and comparison usable at ${width}px`, async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/demo/');
+  await expect(page.locator('.lab-intro-copy p')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Открыть пример', exact: false })).toBeInViewport();
+  await expect(page.locator('#lab-neighbors-chart, #profile-fingerprint, .lab-entry')).toHaveCount(0);
+  await expect(page.locator('a[href="/model/"]')).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath('lab-intro.png') });
+  const nav = page.getByRole('navigation', { name: 'Разделы лаборатории' });
+  await nav.getByRole('link', { name: 'Контакты', exact: true }).click();
+  await expect(page.locator('#view-traffic')).toHaveAttribute('aria-pressed', 'true');
+  await nav.getByRole('link', { name: 'Сравнение', exact: true }).click();
+  await expect(page.locator('#compare-title')).toBeInViewport();
+  await expect(page.locator('#lab-features-chart')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('lab-comparison.png') });
+  await nav.getByRole('link', { name: 'Изменения', exact: true }).click();
+  await expect(page.locator('#changes h2')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(errors).toEqual([]);
+});
