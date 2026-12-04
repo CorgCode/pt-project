@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from hostquery import anomaly, explain, groups, schema, similar, temporal
+from hostquery import analytics, anomaly, explain, groups, schema, similar, temporal
 from hostquery.errors import HostQueryError
 from hostquery.store import Dataset, RunStore, open_dataset, read_csv_dataset
 
@@ -69,6 +69,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reference-dir", type=Path)
     p.add_argument("-k", "--k", type=int, default=3, help="групп в первом окне")
     p.add_argument("--alignment", choices=("none", "procrustes"), default="none")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--pretty", action="store_true")
+
+    p = sub.add_parser("clusters", parents=[common], help="HDBSCAN-кластеры эмбеддинга")
+    p.add_argument("--min-cluster-size", type=int, default=analytics.DEFAULT_MIN_CLUSTER_SIZE)
+    p.add_argument("--min-samples", type=int, default=analytics.DEFAULT_MIN_SAMPLES)
+    p.add_argument("--metric", choices=("cosine", "euclidean"), default=analytics.DEFAULT_METRIC)
+    p.add_argument("--seed", type=int, default=0, help="seed случайного бейзлайна")
+
+    p = sub.add_parser("transitions", help="переходы хостов между кластерами двух окон")
+    p.add_argument("--before", type=Path, required=True, help="папка прогона или CSV")
+    p.add_argument("--after", type=Path, required=True, help="папка прогона или CSV")
+    p.add_argument("--method")
+    p.add_argument("--reference-dir", type=Path)
+    p.add_argument("--min-cluster-size", type=int, default=analytics.DEFAULT_MIN_CLUSTER_SIZE)
+    p.add_argument("--min-samples", type=int, default=analytics.DEFAULT_MIN_SAMPLES)
+    p.add_argument("--metric", choices=("cosine", "euclidean"), default=analytics.DEFAULT_METRIC)
     p.add_argument("--json", action="store_true")
     p.add_argument("--pretty", action="store_true")
 
@@ -208,6 +225,32 @@ def run(args) -> dict:
         return schema.envelope("changes", provenance=provenance, warnings=warnings,
                                query={"k": args.k, "alignment": args.alignment}, **result)
 
+    if args.command == "clusters":
+        dataset = _dataset(args)
+        result = analytics.clusters(dataset, min_cluster_size=args.min_cluster_size,
+                                    min_samples=args.min_samples, metric=args.metric,
+                                    seed=args.seed)
+        warnings = result.pop("warnings", [])
+        return schema.envelope(
+            "clusters", provenance=dataset.provenance, warnings=warnings,
+            query={"min_cluster_size": args.min_cluster_size, "min_samples": args.min_samples,
+                   "metric": args.metric, "seed": args.seed,
+                   "method": dataset.provenance.get("method")}, **result)
+
+    if args.command == "transitions":
+        before = open_dataset(args.before, method=args.method, reference_dir=args.reference_dir)
+        after = open_dataset(args.after, method=args.method, reference_dir=args.reference_dir)
+        result = analytics.transitions(before, after, min_cluster_size=args.min_cluster_size,
+                                       min_samples=args.min_samples, metric=args.metric)
+        warnings = result.pop("warnings", [])
+        provenance = dict(before.provenance)
+        provenance["compare"] = {"before": str(args.before), "after": str(args.after),
+                                 "after_sha256": after.provenance.get("embeddings_sha256")}
+        return schema.envelope(
+            "transitions", provenance=provenance, warnings=warnings,
+            query={"min_cluster_size": args.min_cluster_size, "min_samples": args.min_samples,
+                   "metric": args.metric}, **result)
+
     if args.command == "outliers":
         dataset = _dataset(args)
         labels = _groups_optional(dataset, args.groups)
@@ -286,6 +329,38 @@ def render(args, result: dict) -> str:
         rows = [[str(index), item["id"], f"{item['score']:.4f}", f"{item['mean_similarity']:.4f}"]
                 for index, item in enumerate(result["items"][:30], start=1)]
         return _table(["#", "хост", "нетипичность", "средний косинус"], rows)
+    if kind == "clusters":
+        lines = [
+            f"HDBSCAN · {result['metric']} · min_cluster_size={result['min_cluster_size']} · "
+            f"min_samples={result['min_samples']}",
+            f"кластеров: {result['n_clusters']} · шум: {result['n_noise']} из "
+            f"{result['n_hosts']} ({result['noise_fraction']:.1%})",
+        ]
+        if result.get("silhouette") is not None:
+            random_silhouette = result["random_baseline"].get("silhouette")
+            tail = f" · случайное разбиение: {random_silhouette:.3f}" \
+                if random_silhouette is not None else ""
+            lines.append(f"silhouette: {result['silhouette']:.3f}{tail}")
+        for profile in result["profiles"]:
+            top = ", ".join(item["name"] or f"координата {item['index']}"
+                            for item in profile["top_features"]) or "нет координат"
+            lines += ["", f"Кластер {profile['group']} · {profile['size']} хостов",
+                      f"  сильнее всего: {top}"]
+        if result["n_noise"]:
+            lines += ["", f"шум -1: {result['n_noise']} хостов не попали ни в один кластер"]
+        return "\n".join(lines)
+    if kind == "transitions":
+        rate = result.get("transition_rate")
+        header = (f"окна: {result['n_before']} → {result['n_after']} хостов · "
+                  f"общих: {result['n_common_hosts']} · аномальных переходов: "
+                  f"{result['n_anomalous_transitions']}"
+                  + (f" ({rate:.1%})" if rate is not None else ""))
+        anomalous = [item for item in result["items"] if item["is_anomalous"]]
+        if not anomalous:
+            return header + "\n\nаномальных переходов нет"
+        rows = [[item["id"], f"{item['cluster_before']} -> {item['cluster_after']}",
+                 item["transition_type"]] for item in anomalous[:30]]
+        return header + "\n\n" + _table(["хост", "кластеры", "переход"], rows)
     return schema.dumps(result, pretty=True)
 
 

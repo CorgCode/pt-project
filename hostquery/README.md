@@ -8,15 +8,20 @@
 Задача — [#157](https://github.com/CorgCode/pt-project/issues/157). Интерфейс лаборатории (#156)
 получает те же числа через локальный HTTP API. Оценка качества кластеризации и
 аномалий остаётся в #21: здесь нет ни accuracy, ни порогов «это атака».
+Маршруты `clusters` и `transitions` — связь #21 с продуктом: они вызывают общие
+`evaluation.clustering` и `evaluation.temporal_anomaly` на уже сохранённых
+эмбеддингах и отдают результат в JSON, не дублируя HDBSCAN.
 
 ```
-python -m hostquery hosts     --bundle app/testdata/synthetic_run
-python -m hostquery similar   --bundle app/testdata/synthetic_run --host Comp100014 -k 10
-python -m hostquery groups    --bundle app/testdata/synthetic_run -n 4
-python -m hostquery pair      --bundle app/testdata/synthetic_run --a Comp100014 --b Comp100021
-python -m hostquery changes   --before окно1.csv --after окно2.csv -k 3
-python -m hostquery outliers  --bundle app/testdata/synthetic_run -k 10
-python -m hostquery serve     --bundle app/testdata/synthetic_run --port 8847
+python -m hostquery hosts       --bundle app/testdata/synthetic_run
+python -m hostquery similar     --bundle app/testdata/synthetic_run --host Comp100014 -k 10
+python -m hostquery groups      --bundle app/testdata/synthetic_run -n 4
+python -m hostquery pair        --bundle app/testdata/synthetic_run --a Comp100014 --b Comp100021
+python -m hostquery changes     --before окно1.csv --after окно2.csv -k 3
+python -m hostquery clusters    --bundle app/testdata/synthetic_run --min-cluster-size 5
+python -m hostquery transitions --before окно1/ --after окно2/
+python -m hostquery outliers    --bundle app/testdata/synthetic_run -k 10
+python -m hostquery serve       --bundle app/testdata/synthetic_run --port 8847
 ```
 
 `--json` включает машинный ответ, `--pretty` — отступы. Ошибки в JSON-режиме тоже
@@ -79,10 +84,10 @@ JSON, код возврата `2`.
 Правила, на которые можно опираться:
 
 - `provenance.embeddings_sha256` — sha256 файла, из которого прочитаны числа
-  (для `changes` — первого окна). У `changes` дополнительно есть
+  (для `changes` и `transitions` — первого окна). У них дополнительно есть
   `provenance.compare.before`, `.after` и `.after_sha256`: путь и хеш второго окна.
 - `query.kind` — тип запроса: `hosts`, `similar`, `consensus`, `groups`, `group`,
-  `pair`, `changes`, `outliers`, `dataset`.
+  `pair`, `changes`, `clusters`, `transitions`, `outliers`, `dataset`.
 - Группы нумеруются **с нуля**, как метки `core.js`. Интерфейс показывает `group + 1`.
 - `similarity` — косинус в `[-1, 1]`, не вероятность и не оценка риска.
 - Ничьи решаются детерминированно: у соседей — порядком хостов в наборе (stable
@@ -166,6 +171,42 @@ python -m hostquery changes --before netflow_1.csv --after netflow_2.csv -k 3
 также `before` и `after` с объектами хоста (`id`, `v`, `norm`; у трафика ещё
 `logValues` и `activity`). Номера групп — с нуля.
 
+### Кластеры HDBSCAN
+
+```
+python -m hostquery clusters --bundle app/testdata/synthetic_run \
+  --min-cluster-size 5 --min-samples 5 --metric cosine --json
+```
+
+Маршрут вызывает `evaluation.clustering.cluster_embeddings` на сохранённых векторах
+и отдаёт `algorithm`, `metric`, `labels` в порядке хостов `Dataset`, `sizes`, `items`
+(`id`, `cluster`), `profiles`, 2D-проекцию, `silhouette`, `davies_bouldin`, случайное
+разбиение той же формы (`random_baseline`) и разницу с ним. Шум `-1` — отдельная
+метка «хост не попал ни в одну группу», а не ещё одна нормальная группа.
+
+Параметры по умолчанию фиксированы (`min_cluster_size=5`, `min_samples=5`,
+`cosine`); их можно изменить флагами, но подбирать по test-дням нельзя. Метрики
+геометрии не входят в общий scoreboard и не доказывают роли хостов.
+
+### Переходы между кластерами
+
+```
+python -m hostquery transitions --before окно1/ --after окно2/ --json
+```
+
+`hostquery/analytics.py` вызывает `evaluation.temporal_anomaly.detect_cluster_transitions`.
+Кластеры двух окон сопоставляются one-to-one по суммарному пересечению общих хостов
+(венгерский алгоритм), поэтому номера HDBSCAN не сравниваются напрямую. Каждый
+общий хост получает `stable`, `changed`, `to_noise`, `from_noise` или `noise_noise`;
+`cluster_mapping` перечисляет сопоставленные пары и их overlap, а `transition_rate`
+— долю аномальных переходов. `overlap` пары — только хосты, которые остались в ней
+(`stable`), а не все хосты с ожидаемой меткой `mapped_after`: ушедшие в другой
+кластер или в шум в overlap не входят. Окна должны быть одного формата и иметь
+хотя бы `min_cluster_size` общих хостов.
+
+Это эвристика подозрительного изменения поведения, а не доказательство атаки:
+легитимная смена роли тоже выглядит как переход.
+
 ### Нетипичность
 
 ```
@@ -219,6 +260,8 @@ ASGI-клиенту. Все три добавлены в общий `requirement
 | `GET /api/lab/group?n=6&group=0` | профиль группы |
 | `GET /api/lab/pair?a=ID&b=ID` | объяснение пары |
 | `GET /api/lab/changes?k=3&alignment=none` | изменения (нужен `--compare`) |
+| `GET /api/lab/clusters?min_cluster_size=5&min_samples=5&metric=cosine` | HDBSCAN-кластеры сохранённого эмбеддинга |
+| `GET /api/lab/transitions?min_cluster_size=5&min_samples=5&metric=cosine` | переходы между окнами (нужен `--compare`) |
 | `GET /api/lab/outliers?k=10&groups=0` | exploratory-нетипичность |
 | `GET /api/lab/openapi.json` | OpenAPI-схема контракта |
 
@@ -255,8 +298,9 @@ renderChanges(changes.changes);           // before/after/logValues/activity
 
 Сервер запускается рядом с лабораторией и читает те же артефакты. Origin страницы
 лаборатории нужно передать в `--allow-origin`; пример выше рассчитан на страницу
-`http://127.0.0.1:8845`. Если прогон обновляется, сервер нужно перезапустить: кэш
-намеренно не разделяется между процессами.
+`http://127.0.0.1:8845`. `--compare` задаёт второе окно сразу для `changes` и
+`transitions`. Если прогон обновляется, сервер нужно перезапустить: кэш намеренно
+не разделяется между процессами.
 
 ## Паритет и тесты
 
@@ -266,7 +310,8 @@ python -m pytest -q hostquery
 
 Тесты покрывают чтение CSV, порядок координат `emb_*`, косинус и консенсус,
 детерминированные группы и пустые кластеры, объяснение пары, общую шкалу и
-Procrustes, нетипичность, CLI, CORS, OpenAPI и HTTP-контракт. HTTP-тесты идут через
+Procrustes, HDBSCAN-кластеры и переходы между окнами, нетипичность, CLI, CORS,
+OpenAPI и HTTP-контракт. HTTP-тесты идут через
 ASGI-клиент `TestClient`, поэтому не требуют свободных портов, а отдельная проверка
 сравнивает JSON HTTP и CLI на одних и тех же запросах.
 `hostquery/test_parity.py` сверяет константы с `noomo-ui/lab/core.js`, а при
@@ -282,6 +327,8 @@ Node.js этот тест пропускается, остальные пров�
 - Пакет не меняет `noomo-ui/`, `app/operator/`, `ui-prototype/` и не строит графику.
 - `pair` и `outliers` объясняют числа, но не называют роли и не заявляют об атаке.
 - `changes` — сравнение двух наблюдаемых окон, а не модель алертов.
+- `clusters` и `transitions` — backend-связь #21: геометрия и переходы на
+  сохранённых векторах, а не детектор атак.
 - Артефакты открываются только для чтения; `provenance` фиксирует sha256 источника.
 - Оценка качества групп и аномалий — задача #21, а не этого пакета.
 - Пакет не зависит от слияния #156: контракт HTTP описан здесь и проверяется тестами.

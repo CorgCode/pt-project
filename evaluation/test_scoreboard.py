@@ -172,6 +172,20 @@ def test_overall_score_weighs_tasks_equally_and_punishes_a_failed_task():
     assert s["lop"] < s["bal"]                         # среднее было бы 63 против 40, здесь — 9.5 против 40
 
 
+def test_optional_informational_column_is_shown_but_not_required_for_score():
+    from evaluation.scoreboard import headline_table, overall_score
+    summary = [{"metric": "a", "group": "Связи", "title": "A", "chance": 0.0},
+               {"metric": "transitions", "group": "Структура кластеров", "title": "Переходы, доля",
+                "chance": None, "required": False}]
+    cols = {"a": "A", "transitions": "Переходы, доля"}
+    full = {"method": "full", "metrics": {"a": 0.8, "transitions": 0.1}, "summary": summary}
+    absent = {"method": "absent", "metrics": {"a": 0.8, "transitions": None}, "summary": summary}
+
+    score = overall_score([full, absent], cols)
+    assert not pd.isna(score["full"]) and not pd.isna(score["absent"])
+    assert "Cluster transitions" in headline_table([full, absent])
+
+
 def test_dropping_a_task_makes_the_score_unavailable_not_higher():
     from evaluation.scoreboard import headline_table, overall_score
     summary = [{"metric": "a", "group": "Связи", "title": "A", "chance": 0.0},

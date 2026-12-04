@@ -8,9 +8,11 @@ from __future__ import annotations
 import hashlib
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from hostquery.analytics import _cluster_mapping
 from hostquery.errors import HostQueryError
 from hostquery.server import ENDPOINTS, create_app, normalize_origins
 from hostquery.store import Dataset, RunStore, open_dataset, sha256_file
@@ -75,7 +77,7 @@ def raw(client, method: str, path: str, headers: dict | None = None):
 def test_index_lists_endpoints_and_read_only_note(running):
     status, body, headers = get(running, "/")
     assert status == 200 and body["schema"] == "hostquery/1"
-    assert body["endpoints"] == ENDPOINTS and len(body["endpoints"]) == 10
+    assert body["endpoints"] == ENDPOINTS and len(body["endpoints"]) == 12
     assert "только чтение" in body["note"]
     assert headers["content-type"] == "application/json; charset=utf-8"
     assert headers["cache-control"] == "no-store"
@@ -108,6 +110,8 @@ def test_dataset_endpoint_matches_store_contract(running):
     ("/api/lab/pair?a=Comp100014&b=Comp100021", "pair"),
     ("/api/lab/outliers?k=5", "outliers"),
     ("/api/lab/changes?k=3", "changes"),
+    ("/api/lab/clusters?min_cluster_size=5", "clusters"),
+    ("/api/lab/transitions?min_cluster_size=5", "transitions"),
 ])
 def test_every_query_endpoint_returns_envelope(running, path, kind):
     status, body, _ = get(running, path)
@@ -129,6 +133,49 @@ def test_changes_use_configured_second_window(running):
     assert body["kind"] == "vectors" and body["n_common"] == 300
     assert body["provenance"]["compare"]["after"]
     assert body["changes"][0]["before"]["id"] == body["changes"][0]["after"]["id"]
+
+
+def test_clusters_describe_hdbscan_geometry(running):
+    _, body, _ = get(running, "/api/lab/clusters?min_cluster_size=5&min_samples=5")
+    assert body["algorithm"] == "HDBSCAN" and body["metric"] == "cosine"
+    assert body["n_hosts"] == 300 and len(body["labels"]) == 300
+    assert sum(body["sizes"]) + body["n_noise"] == 300
+    assert len(body["profiles"]) == body["n_clusters"]
+    assert len(body["projection"]) == 300
+    assert [item["id"] for item in body["items"]] == [point["hostId"] for point in body["projection"]]
+    assert body["random_baseline"]["n_draws"] >= 1
+    assert body["delta_silhouette_vs_random"] is not None
+    assert body["query"]["min_cluster_size"] == 5
+
+
+def test_transitions_compare_two_windows(running):
+    _, body, _ = get(running, "/api/lab/transitions?min_cluster_size=5&min_samples=5")
+    assert body["status"] == "ok" and body["kind"] == "vectors"
+    assert body["n_before"] == 300 and body["n_after"] == 300
+    assert body["n_common_hosts"] == 300 and len(body["items"]) == 300
+    assert body["n_anomalous_transitions"] == (
+        body["n_changed"] + body["n_to_noise"] + body["n_from_noise"])
+    assert all(item["transition_type"] in {
+        "stable", "changed", "to_noise", "from_noise", "noise_noise"} for item in body["items"])
+    assert all({"before", "after", "overlap"} <= set(pair) for pair in body["cluster_mapping"])
+    # Второе окно — в происхождении, как у changes.
+    assert body["provenance"]["compare"]["after_sha256"]
+
+
+def test_cluster_mapping_overlap_counts_only_stable_hosts():
+    transitions = pd.DataFrame({
+        "cluster_before": [0, 0, 0, 1, 1, 0],
+        "cluster_after": [0, 0, 1, 1, 0, 0],
+        "mapped_after": [0, 0, 0, 1, 1, -1],
+        "transition_type": ["stable", "stable", "changed", "stable", "changed", "to_noise"],
+    })
+
+    # Хосты, ушедшие в другой кластер или в шум, в overlap не входят: у пары (0, 0)
+    # остаётся два stable-хоста, у пары (1, 1) — один.
+    assert _cluster_mapping(transitions) == [
+        {"before": 0, "after": 0, "overlap": 2},
+        {"before": 1, "after": 1, "overlap": 1},
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -175,6 +222,27 @@ def test_errors_are_json_with_400(running):
 def test_changes_without_second_window_explains_how_to_start(plain):
     status, body, _ = get(plain, "/api/lab/changes?k=3")
     assert status == 400 and "compare" in (body.get("hint") or "")
+    status, body, _ = get(plain, "/api/lab/transitions")
+    assert status == 400 and "compare" in (body.get("hint") or "")
+
+
+def test_analytics_parameters_are_validated(running):
+    for path in (
+        "/api/lab/clusters?min_cluster_size=1",
+        "/api/lab/clusters?min_cluster_size=1000",
+        "/api/lab/clusters?min_samples=0",
+        "/api/lab/clusters?metric=nope",
+        "/api/lab/transitions?min_cluster_size=1000",
+        "/api/lab/transitions?metric=nope",
+    ):
+        status, body, _ = get(running, path)
+        assert status == 400, path
+        assert "error" in body
+
+
+def test_clusters_do_not_need_second_window(plain):
+    status, body, _ = get(plain, "/api/lab/clusters?min_cluster_size=5")
+    assert status == 200 and body["n_hosts"] == 300
 
 
 def test_non_read_methods_are_rejected(running):
@@ -264,13 +332,18 @@ def test_openapi_describes_every_route_and_response_model(running):
     assert documented <= paths
     schemas = body["components"]["schemas"]
     for name in ("SimilarResponse", "GroupsResponse", "GroupResponse", "PairResponse",
-                 "ChangesResponse", "OutliersResponse", "DatasetResponse"):
+                 "ChangesResponse", "ClustersResponse", "TransitionsResponse",
+                 "OutliersResponse", "DatasetResponse"):
         assert name in schemas
     # Модель ответа — часть контракта, а не только пример в README.
     properties = set(schemas["SimilarResponse"]["properties"])
     assert {"schema", "query", "provenance", "neighbors", "warnings"} <= properties
     assert {"schema", "query", "provenance", "items"} <= set(
         schemas["OutliersResponse"]["properties"])
+    assert {"algorithm", "n_clusters", "profiles", "random_baseline"} <= set(
+        schemas["ClustersResponse"]["properties"])
+    assert {"n_anomalous_transitions", "cluster_mapping", "items"} <= set(
+        schemas["TransitionsResponse"]["properties"])
 
 
 def test_http_and_cli_return_the_same_json(demo_path, running):

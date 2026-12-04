@@ -68,9 +68,10 @@ def _fmt(v, ci=None) -> str:
 
 
 COL_EN = {"Соседи@10": "Neighbors@10", "Связь, AUC": "Links, AUC", "Новые собеседники, MRR": "New partners, MRR",
-          "Пары, AUC": "Pairs, AUC", "Узнаваемость, Top-1": "Identity, Top-1"}
+          "Пары, AUC": "Pairs, AUC", "Узнаваемость, Top-1": "Identity, Top-1",
+          "Переходы, доля": "Cluster transitions"}
 TASK_EN = {"Поведение": "Behavior", "Будущие связи": "Future links", "Общие собеседники": "Shared partners",
-           "Узнаваемость": "Identity"}
+           "Узнаваемость": "Identity", "Структура кластеров": "Cluster structure"}
 # метрики Тихона (#40, evaluation/tikhon.py): в score не входят; уровень случайности — его бейзлайн random
 EXTRA = {"tikhon_lp_direct_mrr": "Tikhon LP, MRR", "tikhon_transfer_direct_mrr": "Tikhon transfer, MRR",
          "tikhon_transfer_soft_mrr": "Tikhon soft transfer, MRR"}
@@ -131,8 +132,13 @@ def task_scores(r: dict, cols, window: str | None = None) -> dict[str, float]:
 
 
 def complete(r: dict, cols) -> bool:
-    """Есть ли все обязательные колонки: без любой из них общего балла и места нет."""
-    return all(r["metrics"].get(k) is not None for k in cols)
+    """Есть ли все обязательные колонки: без любой из них общего балла и места нет.
+
+    Информационные колонки (`required=False` в summary) показываются в таблице,
+    но не входят в score и не делают результат incomplete.
+    """
+    optional = {s["metric"] for s in r.get("summary", []) if s.get("required") is False}
+    return all(k in optional or r["metrics"].get(k) is not None for k in cols)
 
 
 def _one_score(r: dict, cols, required: bool = True, window: str | None = None) -> float:
