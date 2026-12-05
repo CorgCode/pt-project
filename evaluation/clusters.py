@@ -10,11 +10,10 @@ import pandas as pd
 from sklearn.metrics import adjusted_rand_score
 
 from evaluation.io import load_embeddings
-from hostquery.groups import fit_unit
+from hostquery.groups import fit_hosts
 
 
 def partition(embeddings: pd.DataFrame, count: int) -> pd.Series:
-    embeddings = embeddings.sort_index()
     if embeddings.empty:
         raise ValueError("embeddings must contain at least one host")
     rows = embeddings.to_numpy(dtype=float)
@@ -24,7 +23,7 @@ def partition(embeddings: pd.DataFrame, count: int) -> pd.Series:
         raise ValueError(f"{host!r}: zero embedding")
     rows = rows / scale[:, None]
     unit = rows / np.linalg.norm(rows, axis=1)[:, None]
-    return pd.Series(fit_unit(unit, count)["labels"], index=embeddings.index)
+    return pd.Series(fit_hosts(unit, embeddings.index, count)["labels"], index=embeddings.index)
 
 
 def observed_services(path: Path, top_services: int) -> pd.Series:

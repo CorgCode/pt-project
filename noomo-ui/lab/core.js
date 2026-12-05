@@ -217,7 +217,11 @@ const clampCosine = score => Math.max(-1,Math.min(1,score));
 const cosine = (a,b) => clampCosine(a.v.reduce((sum,value,i)=>
   sum+(value/a.norm)*(b.v[i]/b.norm),0));
 function fitGroups(dataset,k=3){
- const rows=dataset.map(unit);k=Math.min(k,rows.length);
+ const order = dataset.map((_, index) => index).sort((a,b) => {
+  const x = dataset[a].id, y = dataset[b].id;
+  return x < y ? -1 : x > y ? 1 : 0;
+ });
+ const rows=order.map(index=>unit(dataset[index]));k=Math.min(k,rows.length);
  const centers=[rows[0].slice()];
  while(centers.length<k){
   let best=-Infinity,index=0;
@@ -234,7 +238,9 @@ function fitGroups(dataset,k=3){
   }
   if(!changed&&iteration>0)break;
  }
- return {labels, centers};
+ const inputLabels = new Array(rows.length);
+ order.forEach((index, sortedIndex) => { inputLabels[index] = labels[sortedIndex]; });
+ return {labels:inputLabels, centers};
 }
 function group(dataset,k=3){ return fitGroups(dataset,k).labels; }
 function groupProfiles(data, labels) {
