@@ -60,7 +60,7 @@
  function status(text,error=false){$('status').textContent=text;$('status').dataset.error=String(error);}
  function dirty(){revision++;$('save-state').textContent='Есть несохранённые изменения';}
  const siteMode = Boolean(document.body.dataset.workspaceMode);
- let saveAfterLogin = false;
+ let saveAfterLogin = false, refreshingEmbeddings = false;
  function isGuest(){return document.body.dataset.workspaceMode==='guest';}
  function setAccountMode(registering){
   const form=$('account-form'), password=form.elements.password;
@@ -88,6 +88,7 @@
    document.body.dataset.workspaceMode='guest';
    $('saved-workspaces').replaceChildren();
    $('workspace-dialog-list').replaceChildren();
+   updateEmbeddingAction();
   }
   if (!response.ok) {
    const error = Error(data.error || (response.status === 429
@@ -109,6 +110,7 @@
    const route=new URL(form.action).pathname;
    await api(route,{method:'POST',headers:{Accept:'application/json'},body:formBody});
    document.body.dataset.workspaceMode='account';
+   updateEmbeddingAction();
    form.reset();
    $('account-dialog').close();
    const rows=await savedList();
@@ -133,12 +135,7 @@
     dataset:raw.dataset.map(host=>{const {v,norm}=vectors.get(host.id);return {...host,v,norm};})};
  }
  function install(next,data,id=null){const {inference,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
-  const modelLabel=$('embedding-model');
-  if(modelLabel){
-   modelLabel.hidden=data.sample && !state.model;
-   modelLabel.textContent=groupSource();
-  }
-  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;refreshGroups();projection=math.project(state.dataset.map(host=>({id:host.id,v:math.unit(host)})));selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
+  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;refreshProfiles();updateEmbeddingAction();selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
   const request=++intent;
@@ -213,6 +210,53 @@
    ? 'Здесь видно, с кем общалось устройство. Число на линии — сколько записей обмена есть в файле.'
    : 'Чем ближе число к 1, тем больше похоже поведение устройств. ' +
      (state.kind === 'flows' ? 'Чтобы увидеть, с кем устройство общалось, переключитесь на «Реальные контакты».' : 'В этом файле есть только профили устройств.');$('mode-similar').setAttribute('aria-pressed',String(mode==='similar'));$('mode-traffic').setAttribute('aria-pressed',String(mode==='traffic'));}
+ function canEmbedFlows(data) {
+   return document.body.dataset.mlEnabled === 'true' && !isGuest() && data?.kind === 'flows';
+ }
+ function requestEmbeddings(csv) {
+   return api('/api/inference/embeddings', {
+     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({csv}),
+   });
+ }
+ function updateEmbeddingAction() {
+   const button = $('refresh-embeddings');
+   button.hidden = !canEmbedFlows(state) || payload.sample;
+   button.disabled = refreshingEmbeddings;
+ }
+ function refreshProfiles() {
+   $('embedding-model').hidden = payload.sample && !state.model;
+   $('embedding-model').textContent = groupSource();
+   refreshGroups();
+   projection = math.project(state.dataset.map(host => ({id:host.id, v:math.unit(host)})));
+ }
+ async function refreshEmbeddings() {
+   if (refreshingEmbeddings || !canEmbedFlows(state) || payload.sample) return;
+   const source = payload, request = intent;
+   const isCurrent = () => payload === source && intent === request;
+   refreshingEmbeddings = true;
+   updateEmbeddingAction();
+   status('Вычисляем эмбеддинги…');
+   try {
+     const result = await requestEmbeddings(source.csv);
+     if (!isCurrent()) return;
+     const next = applyEmbeddings(state.raw || state, result);
+     const selectedId = selected.id, comparisonId = comparator?.id;
+     state = next;
+     payload.inferenceId = result.jobId;
+     comparator = state.dataset.find(host => host.id === comparisonId);
+     dirty();
+     refreshProfiles();
+     renderGroupOptions();
+     select(selectedId);
+     view(currentView);
+     status('Эмбеддинги обновлены. Сохраните набор, чтобы закрепить эту версию модели.');
+   } catch (error) {
+     if (isCurrent()) status('Не удалось обновить эмбеддинги: ' + error.message, true);
+   } finally {
+     refreshingEmbeddings = false;
+     updateEmbeddingAction();
+   }
+ }
  function groupSource() {
    if (state.model) return `Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`;
    return state.kind === 'flows' ? 'Профили активности из записей CSV' : 'Профили из загруженных векторов';
@@ -375,12 +419,10 @@
    if (!(await preserve()) || !isCurrent()) return;
    const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
    let fallback = '';
-   if (document.body.dataset.mlEnabled === 'true' && !isGuest() && data.kind === 'flows') {
+   if (canEmbedFlows(data)) {
     status('Вычисляем эмбеддинги…');
     try {
-     const result = await api('/api/inference/embeddings', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({csv}),
-     });
+     const result = await requestEmbeddings(csv);
      stored.inferenceId=result.jobId;
      stored.inference=result;
     } catch (error) {
@@ -431,6 +473,7 @@
  $('host-search').addEventListener('input',()=>{limit=30;renderList();});$('group-filter').addEventListener('change',()=>{limit=30;renderList();});$('more-hosts').addEventListener('click',()=>{limit+=30;renderList();});
  $('group-count').addEventListener('change',()=>{payload.settings.groupCount=Number($('group-count').value);dirty();refreshGroups();renderGroupOptions();select(selected.id);drawClusters();renderChanges();workflow.renderWatch();});
  $('export-groups').addEventListener('click',exportGroups);
+ $('refresh-embeddings').addEventListener('click',refreshEmbeddings);
  for(const name of ['similar','traffic'])$('mode-'+name).addEventListener('click',()=>{mode=name;zoom=1;pan={x:0,y:0};drawNetwork();renderNeighbors();});
  $('compare-host').addEventListener('change',()=>{comparator=state.dataset.find(h=>h.id===$('compare-host').value);renderCase();});$('operator-note').addEventListener('input',()=>{payload.notes={...payload.notes,[selected.id]:$('operator-note').value};dirty();});$('workspace-name').addEventListener('input',()=>{payload.name=$('workspace-name').value;dirty();});
  const helpKey = 'corgcode-context-help';

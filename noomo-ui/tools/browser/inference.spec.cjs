@@ -43,6 +43,38 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   });
   await expect(page.locator('#changes-source')).toContainText('из исходных CSV');
   await expect(page.locator('#change-detail')).toContainText('gamma');
+
+  await page.locator('nav [data-view="case"]').click();
+  await page.locator('#operator-note').fill('Сохранить после повторного расчёта');
+  await page.locator('#host-label').fill('Обработанный узел');
+  await page.locator('#compare-host').selectOption('gamma');
+  await page.getByText('Действия с набором', { exact: true }).click();
+  const refreshed = page.waitForResponse(r => r.url().endsWith('/api/inference/embeddings'));
+  await page.locator('#refresh-embeddings').click();
+  const refreshResponse = await refreshed;
+  expect(refreshResponse.ok()).toBe(true);
+  const next = await refreshResponse.json();
+  expect(next.jobId).not.toBe(prediction.jobId);
+  await expect(page.locator('#status')).toContainText('Эмбеддинги обновлены');
+  await expect(page.locator('#view-case')).toBeVisible();
+  await expect(page.locator('#operator-note')).toHaveValue('Сохранить после повторного расчёта');
+  await expect(page.locator('#host-label')).toHaveValue('Обработанный узел');
+  await expect(page.locator('#compare-host')).toHaveValue('gamma');
+  const beforeSave = await page.request.get('/api/workspaces/' + id);
+  expect((await beforeSave.json()).inferenceId).toBe(prediction.jobId);
+
+  await page.getByText('Действия с набором', { exact: true }).click();
+  const updated = page.waitForResponse(r => r.url().endsWith('/api/workspaces/' + id) && r.request().method() === 'PUT');
+  await page.locator('#save-workspace').click();
+  expect((await updated).ok()).toBe(true);
+  await expect(page.locator('#save-state')).toHaveText('Сохранено на компьютере');
+  const reloaded = page.waitForResponse(r => r.url().endsWith('/api/workspaces/' + id));
+  await page.reload();
+  const persisted = await (await reloaded).json();
+  expect(persisted.inferenceId).toBe(next.jobId);
+  expect(persisted.baseline).toContain('alpha,beta');
+  expect(persisted.notes.alpha).toBe('Сохранить после повторного расчёта');
+  expect(persisted.annotations.alpha.label).toBe('Обработанный узел');
 });
 
 test('CSV import uses local profiles during an outage and keeps edits made while waiting', async ({ page }) => {
@@ -91,4 +123,33 @@ test('CSV import uses local profiles during an outage and keeps edits made while
   await expect(page.locator('#workspace-name')).toHaveValue('outage');
   await expect(page.locator('#group-source')).toHaveText('Профили активности из записей CSV');
   await expect(page.locator('#cluster-map circle')).toHaveCount(3);
+
+  await page.evaluate(() => { document.body.dataset.mlEnabled = 'true'; });
+  // Reopen the data with model access enabled, as if inference were added to this deployment.
+  await page.locator('#saved-workspaces button').filter({ hasText: 'outage' }).click();
+  await page.getByText('Действия с набором', { exact: true }).click();
+  await page.locator('#refresh-embeddings').click();
+  await expect(page.locator('#status')).toContainText('Не удалось обновить эмбеддинги');
+  await expect(page.locator('#group-source')).toHaveText('Профили активности из записей CSV');
+  await expect(page.locator('#save-state')).toHaveText('Набор открыт');
+
+  await page.unroute('/api/inference/embeddings');
+  let finishRefresh;
+  const delayed = new Promise(resolve => { finishRefresh = resolve; });
+  await page.route('/api/inference/embeddings', async route => {
+    await delayed;
+    await route.fulfill({ json: { jobId: 'stale-result' } });
+  });
+  const pending = page.waitForRequest(r => r.url().endsWith('/api/inference/embeddings'));
+  await page.getByText('Действия с набором', { exact: true }).click();
+  await page.locator('#refresh-embeddings').click();
+  await pending;
+  await page.getByText('Действия с набором', { exact: true }).click();
+  await page.locator('#sample-button').click();
+  await expect(page.locator('#workspace-name')).toHaveValue('Знакомство с сетью');
+  finishRefresh();
+  await expect(page.locator('#refresh-embeddings')).toBeEnabled();
+  await expect(page.locator('#refresh-embeddings')).toBeHidden();
+  await expect(page.locator('#cluster-map circle')).toHaveCount(15);
+  await expect(page.locator('#status')).toBeEmpty();
 });
