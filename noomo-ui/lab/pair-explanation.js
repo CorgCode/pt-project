@@ -248,7 +248,7 @@
     if (!response.ok) throw Error(data.error || "Сервис модели недоступен.");
     return data;
   }
-  async function loadExample() {
+  async function loadExample({scroll = true} = {}) {
     const request = ++generation;
     example.disabled = true;
     body.hidden = true;
@@ -265,7 +265,7 @@
       message(
         "LANL, день 90. Выберите, что объяснить: сходство пары или выбор ближайшего соседа.",
       );
-      root.scrollIntoView({
+      if (scroll) root.scrollIntoView({
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
           : "smooth",
@@ -360,6 +360,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   window.PTPairExplanation = {
+    loadExample,
     setCSV(value) {
       generation++;
       csv = value;

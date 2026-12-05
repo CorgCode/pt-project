@@ -25,7 +25,7 @@
   $('dataset-description').textContent=description;
   $('lab-mode').textContent=data.kind==='flows'?'20 простых признаков':'Готовые числовые профили';
   options($('lab-host'),state.dataset,state.dataset[0].id);
-  $('lab-summary').replaceChildren(...[[state.dataset.length,'устройств'],[data.stats.dimensions,'признаков'],...(data.stats.flows?[[data.stats.flows,'сетевых записей']]:[])].map(([value,label])=>{const d=element('div');d.append(element('strong',String(value)),element('small',label));return d;}));
+  $('lab-summary').replaceChildren(...[[state.dataset.length,'устройств'],[data.stats.dimensions,data.kind==='flows'?'сетевых признаков':'координат эмбеддинга'],...(data.stats.flows?[[data.stats.flows,'сетевых записей']]:[])].map(([value,label])=>{const d=element('div');d.append(element('strong',String(value)),element('small',label));return d;}));
   fullView=window.innerWidth<600?{minX:0,maxX:360,minY:0,maxY:790}:{minX:0,maxX:1000,minY:0,maxY:600};view={...fullView};
   if(data.kind!=='flows')networkMode='similar';
   $('view-traffic').disabled=data.kind!=='flows';
@@ -45,7 +45,7 @@
   $('lab-host').value=id;
   $('selected-name').textContent=id;
   const index=state.dataset.indexOf(selected),group=state.groups[index];
-  $('selected-group').textContent=`Группа ${group+1} · ${selected.v.length} ${state.model?'координат эмбеддинга':'числовых признаков'}`;
+  $('selected-group').textContent=`Группа ${group+1} · ${selected.v.length} ${state.kind==='flows'?'сетевых признаков':'координат эмбеддинга'}`;
   if(!comparator||comparator===id||!state.dataset.some(h=>h.id===comparator))comparator=state.near[0].host.id;
   options($('compare-host'),state.dataset.filter(h=>h!==selected),comparator);
   drawMap();drawGroups();drawComparison();drawDirectory();drawActivity();
@@ -85,7 +85,7 @@
   const current=state.groups[state.dataset.indexOf(state.selected)];
   $('group-summary').replaceChildren(...[...new Set(state.groups)].sort((a,b)=>a-b).map(group=>{
    const ids=state.dataset.filter((_,i)=>state.groups[i]===group);
-   const b=element('button',`Группа ${group+1} · ${ids.length}`);b.type='button';b.setAttribute('aria-pressed',String(group===current));b.setAttribute('aria-label',`Группа ${group+1}: ${ids.length} устройств. Выбрать первое устройство`);b.addEventListener('click',()=>select(ids[0].id));return b;
+   const b=element('button',`Группа ${group+1} · устройств: ${ids.length}`);b.type='button';b.setAttribute('aria-pressed',String(group===current));b.setAttribute('aria-label',`Группа ${group+1}: ${ids.length} устройств. Выбрать первое устройство`);b.addEventListener('click',()=>select(ids[0].id));return b;
   }));
  }
  function drawComparison(){
@@ -222,7 +222,7 @@
  $('compare-host').addEventListener('change',()=>{comparator=$('compare-host').value;drawComparison();});
  $('show-groups').addEventListener('change',drawMap);
  $('group-count').addEventListener('change',()=>{state.groups=math.group(state.dataset,Number($('group-count').value));syncGroupFilter();select(state.selected.id);});
- document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;preset(b.dataset.preset);window.PTPairExplanation?.setCSV(null);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
+ document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;if(b.dataset.preset==='model'){window.PTPairExplanation?.loadExample();return;}preset(b.dataset.preset);window.PTPairExplanation?.setCSV(null);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
  if(window.Chart){Chart.defaults.font.family=token('--model-font');Chart.defaults.color=colors.muted;}
  install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');
  if(!window.Chart)status('Графики не загрузились. Поиск, группы и сравнение значений доступны ниже.',true);
@@ -238,9 +238,11 @@
    select(state.dataset.some(host=>host.id===selected)?selected:state.dataset[0].id);
   },
   installModelCase(result){
+   preset('model');
    install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},'LANL · модельный разбор',result.model.method+' · реальные эмбеддинги наблюдаемого среза.');
    state.model=result.model;comparator=result.b;select(result.a);
   }
  };
  window.__ptSelectHost=select;
+ window.PTPairExplanation?.loadExample({scroll:false});
 })();

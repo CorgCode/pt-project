@@ -9,7 +9,8 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
-  await root.getByRole('button', { name: /Разобрать реальную пару LANL/ }).click();
+  // The actual model example opens by default; no manual switch from synthetic data.
+  await expect(page.locator('#lab-summary')).toContainText('координат эмбеддинга');
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
   await expect(root).toContainText('multiday_codebook');
   await expect(root).toContainText('1 из 117');
@@ -70,6 +71,10 @@ for (const width of [375, 1440]) test(`concise lab keeps navigation and comparis
   await expect(page.locator('#lab-neighbors-chart, #profile-fingerprint, .lab-entry')).toHaveCount(0);
   await expect(page.locator('.lab-boundary')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('lab-intro.png') });
+  await expect(page.locator('#model-attribution .pair-result')).toBeVisible();
+  const gap = await page.locator('#group-summary').evaluate(node => parseFloat(getComputedStyle(node).paddingTop));
+  expect(gap).toBeGreaterThanOrEqual(24);
+  await page.locator('[data-preset=flows]').click();
   const nav = page.getByRole('navigation', { name: 'Разделы лаборатории' });
   await nav.getByRole('link', { name: 'Контакты', exact: true }).click();
   await expect(page.locator('#view-traffic')).toHaveAttribute('aria-pressed', 'true');
