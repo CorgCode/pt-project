@@ -211,3 +211,54 @@ test('group profiles, service evidence and export work on a narrow screen', asyn
   await expect(page.locator('#group-profile')).not.toContainText('Порты назначения');
   await expect(page.locator('#cluster-map circle[cx="425"]')).toHaveCount(2);
 });
+
+test('two tabs protect the newer workspace and recover stale edits as a copy', async ({ context, page }) => {
+  await page.goto('/lab/register/');
+  await page.getByLabel('Имя пользователя').fill('version-review');
+  await page.getByLabel('Пароль').fill(process.env.PT_LAB_TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
+  await expect(page).toHaveURL(/\/lab\/$/);
+  await page.getByText('Действия с набором', { exact: true }).click();
+  await page.locator('#workspace-name').fill('Проверка двух вкладок');
+  const created = page.waitForResponse(r => r.url().endsWith('/api/workspaces') && r.request().method() === 'POST');
+  await page.locator('#save-workspace').click();
+  const saved = await (await created).json();
+  await expect(page.locator('#save-state')).toHaveText('Сохранено на компьютере');
+
+  const stale = await context.newPage();
+  try {
+    await stale.goto('/lab/');
+    await expect(stale.locator('#workspace-name')).toHaveValue('Проверка двух вкладок');
+    await stale.locator('nav [data-view="case"]').click();
+    await stale.locator('#operator-note').fill('Наблюдение из второй вкладки');
+
+    await page.locator('nav [data-view="case"]').click();
+    await page.locator('#operator-note').fill('Наблюдение из первой вкладки');
+    await page.locator('#save-note').click();
+    await expect(page.locator('#save-state')).toHaveText('Сохранено на компьютере');
+
+    const conflict = stale.waitForResponse(r => r.url().endsWith('/api/workspaces/' + saved.id) && r.request().method() === 'PUT');
+    await stale.locator('#save-note').click();
+    expect((await conflict).status()).toBe(409);
+    await expect(stale.locator('#operator-note')).toHaveValue('Наблюдение из второй вкладки');
+    await expect(stale.locator('#save-state')).toHaveText('Есть несохранённые изменения');
+
+    const copied = stale.waitForResponse(r => r.url().endsWith('/api/workspaces') && r.request().method() === 'POST');
+    await stale.locator('#save-workspace-copy').click();
+    const copyResult = await copied;
+    expect(copyResult.status()).toBe(201);
+    const copy = await copyResult.json();
+    expect(copy.id).not.toBe(saved.id);
+    await expect(stale.locator('#workspace-name')).toHaveValue('Проверка двух вкладок — копия');
+    await expect(stale.locator('#save-workspace-copy')).toBeHidden();
+    const [mainData, copyData] = await Promise.all([saved.id, copy.id].map(async id => {
+      const response = await page.request.get('/api/workspaces/' + id);
+      return response.json();
+    }));
+    expect(Object.values(mainData.notes)).toContain('Наблюдение из первой вкладки');
+    expect(Object.values(copyData.notes)).toContain('Наблюдение из второй вкладки');
+    expect(mainData.revision).not.toBe(saved.revision);
+  } finally {
+    await stale.close();
+  }
+});

@@ -9,12 +9,12 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     JSON, BigInteger, Column, ForeignKey, LargeBinary, MetaData, String, Table,
-    and_, create_engine, delete, insert, select, update,
+    and_, create_engine, delete, func, insert, select, update,
 )
 from sqlalchemy.exc import IntegrityError
 
 from .accounts import Accounts, SESSION_TTL, password_hash
-from .server import validate
+from .server import WorkspaceConflict, expected_revision, validate, workspace_snapshot
 
 metadata = MetaData()
 users = Table(
@@ -117,11 +117,18 @@ class DatabaseWorkspaces:
         if len(key) > 36:
             return None
         with self.engine.connect() as db:
-            return db.execute(select(workspaces.c.payload).where(self.owned(key))).scalar_one_or_none()
+            saved = db.execute(select(workspaces.c.payload).where(self.owned(key))).scalar_one_or_none()
+        return workspace_snapshot(saved) if saved is not None else None
 
     def save(self, payload, key=None):
+        saved = self.save_versioned(payload, key)
+        return saved["id"] if saved else None
+
+    def save_versioned(self, payload, key=None):
+        expected = expected_revision(payload) if isinstance(payload, dict) else None
         inference_id = payload.get("inferenceId") if isinstance(payload, dict) else None
         payload = validate(payload)
+        payload["revision"] = str(uuid.uuid4())
         if inference_id is not None:
             from deploy.inference.adapter import csv_digest
             from .resources import embedding_result
@@ -136,9 +143,18 @@ class DatabaseWorkspaces:
             if key is None:
                 key = str(uuid.uuid4())
                 db.execute(insert(workspaces).values(owner_id=self.owner, id=key, **values))
-            elif not db.execute(update(workspaces).where(self.owned(key)).values(**values)).rowcount:
-                return None
-        return key
+            else:
+                statement = update(workspaces).where(self.owned(key))
+                if expected is not None:
+                    statement = statement.where(func.coalesce(workspaces.c.payload["revision"].as_string(),
+                                                              "legacy") == expected)
+                if not db.execute(statement.values(**values)).rowcount:
+                    if expected is not None and db.execute(
+                        select(workspaces.c.id).where(self.owned(key))
+                    ).scalar_one_or_none():
+                        raise WorkspaceConflict("Набор обновлён в другом окне или другой сессии.")
+                    return None
+        return {"id": key, "revision": payload["revision"]}
 
 
 def check_database(engine):

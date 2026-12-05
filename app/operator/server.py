@@ -100,6 +100,21 @@ def validate(payload):
             "settings": {"groupCount": group_count}}
 
 
+class WorkspaceConflict(ValueError):
+    """The saved workspace changed after the caller opened it."""
+
+
+def workspace_snapshot(payload):
+    return {"revision": "legacy", **payload}
+
+
+def expected_revision(payload):
+    revision = payload.get("expectedRevision")
+    if revision is not None and (not isinstance(revision, str) or not 1 <= len(revision) <= 36):
+        raise ValueError("Некорректная версия рабочего набора.")
+    return revision
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -118,15 +133,32 @@ class Store:
     def get(self, key):
         with closing(self.connect()) as db, db:
             row = db.execute("SELECT payload FROM workspaces WHERE id=?", (key,)).fetchone()
-        return json.loads(row[0]) if row else None
+        return workspace_snapshot(json.loads(row[0])) if row else None
 
     def save(self, payload, key=None):
+        saved = self.save_versioned(payload, key)
+        return saved["id"] if saved else None
+
+    def save_versioned(self, payload, key=None):
+        expected = expected_revision(payload) if isinstance(payload, dict) else None
         payload = validate(payload)
-        key = key or str(uuid.uuid4())
+        payload["revision"] = str(uuid.uuid4())
+        values = (payload["name"], json.dumps(payload, ensure_ascii=False), datetime.now(timezone.utc).isoformat())
         with closing(self.connect()) as db, db:
-            db.execute("INSERT INTO workspaces VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,payload=excluded.payload,updated=excluded.updated",
-                       (key, payload["name"], json.dumps(payload, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
-        return key
+            if key is None:
+                key = str(uuid.uuid4())
+                db.execute("INSERT INTO workspaces (name,payload,updated,id) VALUES (?,?,?,?)", (*values, key))
+            else:
+                statement = "UPDATE workspaces SET name=?,payload=?,updated=? WHERE id=?"
+                params = (*values, key)
+                if expected is not None:
+                    statement += " AND coalesce(json_extract(payload,'$.revision'),'legacy')=?"
+                    params = (*params, expected)
+                if not db.execute(statement, params).rowcount:
+                    if expected is not None and db.execute("SELECT id FROM workspaces WHERE id=?", (key,)).fetchone():
+                        raise WorkspaceConflict("Набор обновлён в другом окне или другой сессии.")
+                    return None
+        return {"id": key, "revision": payload["revision"]}
 
 
 def make_server(port=8846, data_dir=None, *, site=False):
@@ -292,7 +324,7 @@ def make_server(port=8846, data_dir=None, *, site=False):
                 return self.send(401, {"error": "Войдите в лабораторию снова."})
             route = urlsplit(self.path).path
             key = route.rsplit("/", 1)[-1] if update else None
-            if (not update and route != "/api/workspaces") or (update and (not route.startswith("/api/workspaces/") or store.get(key) is None)):
+            if (not update and route != "/api/workspaces") or (update and not route.startswith("/api/workspaces/")):
                 return self.send(404, {"error": "Набор не найден."})
             try:
                 if self.headers.get_content_type() != "application/json":
@@ -301,10 +333,14 @@ def make_server(port=8846, data_dir=None, *, site=False):
                 if size <= 0 or size > MAX_BODY:
                     return self.send(413, {"error": "Набор слишком большой."})
                 payload = json.loads(self.rfile.read(size))
-                key = store.save(payload, key)
+                saved = store.save_versioned(payload, key)
+            except WorkspaceConflict as error:
+                return self.send(409, {"error": str(error)})
             except (ValueError, UnicodeError) as error:
                 return self.send(400, {"error": str(error)})
-            return self.send(200 if update else 201, {"id": key})
+            if saved is None:
+                return self.send(404, {"error": "Набор не найден."})
+            return self.send(200 if update else 201, saved)
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 

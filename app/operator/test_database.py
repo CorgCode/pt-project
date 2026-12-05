@@ -1,4 +1,5 @@
 import io
+import json
 import os
 from pathlib import Path
 
@@ -44,9 +45,11 @@ def test_import_preserves_credentials_and_owner(tmp_path, migrated, monkeypatch)
     accounts.add("two", PASSWORD)
     old_token = accounts.login("one", PASSWORD)
     owner = accounts.identify(old_token)
-    saved_id = Store(source / "users" / owner / "workspaces.sqlite3").save(
-        {"name": "Research", "csv": "src,dst\na,b", "notes": {"a": "Комментарий"}},
-    )
+    legacy = Store(source / "users" / owner / "workspaces.sqlite3")
+    initial = {"name": "Research", "csv": "src,dst\na,b", "notes": {"a": "Комментарий"}}
+    saved_id = legacy.save(initial)
+    with legacy.connect() as db:
+        db.execute("UPDATE workspaces SET payload=? WHERE id=?", (json.dumps(initial), saved_id))
     assert import_snapshot(source, migrated) == {"users": 2, "workspaces": 1}
     with pytest.raises(ValueError, match="empty"):
         import_snapshot(source, migrated)
@@ -65,6 +68,13 @@ def test_import_preserves_credentials_and_owner(tmp_path, migrated, monkeypatch)
         assert login(second, "two").status_code == 200
         route = f"/api/workspaces/{saved_id}"
         assert first.get(route).json()["notes"] == {"a": "Комментарий"}
+        assert first.get(route).json()["revision"] == "legacy"
+        update = {**initial, "notes": {"a": "Обновление"}, "expectedRevision": "legacy"}
+        assert first.put(route, headers={"Origin": ORIGIN}, json=update).status_code == 200
+        assert first.put(route, headers={"Origin": ORIGIN}, json=initial | {
+            "expectedRevision": "legacy",
+        }).status_code == 409
+        assert first.get(route).json()["notes"] == update["notes"]
         assert second.get(route).status_code == 404
         assert second.put(route, headers={"Origin": ORIGIN}, json={"name": "Other", "csv": "x"}).status_code == 404
         assert first.get("/api/datasets").json()[0]["id"] == saved_id

@@ -54,7 +54,7 @@
    return name === id ? id : `${name} · ${id}`;
  }
  const featureNames=['Исходящие записи','Входящие записи','Байты отправлено','Байты получено','Пакеты отправлено','Пакеты получено','Разных контактов','Всего записей'];
- let state=null,selected=null,comparator=null,groups=[],groupProfiles=[],projection=[],currentView='devices',mode='similar',workspaceId=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
+ let state=null,selected=null,comparator=null,groups=[],groupProfiles=[],projection=[],currentView='devices',mode='similar',workspaceId=null,workspaceRevision=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
  const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  const svg=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
  function status(text,error=false){$('status').textContent=text;$('status').dataset.error=String(error);}
@@ -116,6 +116,7 @@
    const rows=await savedList();
    if(workspaceId&&!rows.some(row=>row.id===workspaceId)){
     workspaceId=null;
+    workspaceRevision=null;
     dirty();
     status('В этом аккаунте исходного набора нет. Нажмите «Сохранить», чтобы создать копию.');
    }else if(shouldSave)await save();
@@ -134,8 +135,8 @@
   return {...raw,model:result.provenance,raw,stats:{...raw.stats,dimensions:result.stats.dimensions},
     dataset:raw.dataset.map(host=>{const {v,norm}=vectors.get(host.id);return {...host,v,norm};})};
  }
- function install(next,data,id=null){const {inference,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
-  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;refreshProfiles();updateEmbeddingAction();selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
+ function install(next,data,id=null){const {inference,revision:storedRevision,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;workspaceRevision=storedRevision??null;$('save-workspace-copy').hidden=true;$('group-count').value=payload.settings.groupCount;refreshProfiles();updateEmbeddingAction();selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
   const request=++intent;
@@ -461,7 +462,61 @@
  async function savedList(){const rows=await api('/api/workspaces');$('saved-workspaces').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.title=row.name;button.setAttribute('aria-pressed',String(row.id===workspaceId));button.addEventListener('click',()=>openSaved(row.id));return button;}));if(!rows.length)$('saved-workspaces').append(element('p','Сохранённые наборы появятся здесь.','small'));renderWorkspaceDialog(rows);return rows;}
  function renderWorkspaceDialog(rows){$('workspace-dialog-list').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.addEventListener('click',()=>{$('workspaces-dialog').close();openSaved(row.id);});return button;}));if(!rows.length)$('workspace-dialog-list').append(element('p','Пока нет сохранённых наборов. Загрузите CSV и нажмите «Сохранить».','small'));}
  async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
- async function save(){if(isGuest()){openAccount(true);return false;}if(saving){status('Подождите завершения сохранения.');return false;}saving=true;const currentRevision=revision,oldId=workspaceId,originalPayload=payload,data=JSON.parse(JSON.stringify({...payload,name:$('workspace-name').value}));$('save-state').textContent='Сохраняем…';$('save-workspace').disabled=true;$('save-note').disabled=true;try{const result=await api('/api/workspaces'+(oldId?'/'+oldId:''),{method:oldId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(payload===originalPayload&&workspaceId===oldId){workspaceId=result.id;$('save-state').textContent=revision===currentRevision?'Сохранено на компьютере':'Есть несохранённые изменения';}await savedList();return true;}catch(error){$('save-state').textContent='Есть несохранённые изменения';status('Не удалось сохранить: '+error.message,true);if(isGuest())openAccount(true);return false;}finally{saving=false;$('save-workspace').disabled=false;$('save-note').disabled=false;}}
+ async function save(asCopy=false) {
+   if (isGuest()) { openAccount(true); return false; }
+   if (saving) { status('Подождите завершения сохранения.'); return false; }
+
+   saving = true;
+   const currentRevision = revision, oldId = workspaceId, originalPayload = payload;
+   const updateId = asCopy ? null : oldId;
+   const isCurrent = () => payload === originalPayload && workspaceId === oldId;
+   const name = $('workspace-name').value;
+   const copySuffix = ' — копия';
+   const data = {
+     ...payload,
+     name: asCopy ? Array.from(name).slice(0,120-copySuffix.length).join('').trimEnd()+copySuffix : name,
+   };
+   if (updateId && workspaceRevision) data.expectedRevision = workspaceRevision;
+   $('save-state').textContent = 'Сохраняем…';
+   for (const id of ['save-workspace','save-note','save-workspace-copy']) $(id).disabled = true;
+   try {
+     const result = await api('/api/workspaces'+(updateId ? '/'+updateId : ''), {
+       method:updateId ? 'PUT' : 'POST',
+       headers:{'Content-Type':'application/json'},
+       body:JSON.stringify(data),
+     });
+     if (isCurrent()) {
+       workspaceId = result.id;
+       workspaceRevision = result.revision ?? null;
+       $('save-workspace-copy').hidden = true;
+       if (asCopy && $('workspace-name').value === name) {
+         payload.name = data.name;
+         $('workspace-name').value = data.name;
+       }
+       $('save-state').textContent = revision === currentRevision
+         ? 'Сохранено на компьютере' : 'Есть несохранённые изменения';
+       if (asCopy) status('Правки сохранены в отдельный набор.');
+     }
+     await savedList().catch(error => {
+       if (payload === originalPayload) status('Набор сохранён. Не удалось обновить список: '+error.message,true);
+     });
+     return true;
+   } catch (error) {
+     if (!isCurrent()) return false;
+     $('save-state').textContent = 'Есть несохранённые изменения';
+     if (error.status === 409) {
+       $('save-workspace-copy').hidden = false;
+       status(error.message + ' Сохраните свои правки в копию.',true);
+     } else {
+       status('Не удалось сохранить: '+error.message,true);
+       if (isGuest()) openAccount(true);
+     }
+     return false;
+   } finally {
+     saving = false;
+     for (const id of ['save-workspace','save-note','save-workspace-copy']) $(id).disabled = false;
+   }
+ }
  async function preserve(){if(isGuest()&&$('save-state').textContent.includes('несохранённые'))return window.confirm('Перейти к другому набору без сохранения текущих изменений?');while($('save-state').textContent.includes('несохранённые'))if(!(await save()))return false;return true;}
  async function importFile(file, baseline=false) {
   if (!file) return;
@@ -572,7 +627,7 @@
  $('change-scenario').addEventListener('click',openChangeScenario);
  $('compare-periods').addEventListener('click',()=>view('changes'));
  $('to-contacts').addEventListener('click',()=>view('contacts'));$('contact-search').addEventListener('input',renderContactTable);$('contact-order').addEventListener('change',renderContactTable);$('export-contacts').addEventListener('click',exportContacts);
- $('to-case').addEventListener('click',()=>view('case'));$('save-workspace').addEventListener('click',save);$('save-note').addEventListener('click',save);$('sample-button').addEventListener('click',async()=>{if(await preserve())openSample();});$('import-button').addEventListener('click',()=>$('current-file').click());$('baseline-button').addEventListener('click',()=>$('baseline-file').click());$('current-file').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});$('baseline-file').addEventListener('change',e=>{importFile(e.target.files[0],true);e.target.value='';});$('export-case').addEventListener('click',exportCase);
+ $('to-case').addEventListener('click',()=>view('case'));$('save-workspace').addEventListener('click',()=>save());$('save-note').addEventListener('click',()=>save());$('save-workspace-copy').addEventListener('click',()=>save(true));$('sample-button').addEventListener('click',async()=>{if(await preserve())openSample();});$('import-button').addEventListener('click',()=>$('current-file').click());$('baseline-button').addEventListener('click',()=>$('baseline-file').click());$('current-file').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});$('baseline-file').addEventListener('change',e=>{importFile(e.target.files[0],true);e.target.value='';});$('export-case').addEventListener('click',exportCase);
  $('open-workspaces').addEventListener('click',()=>{if(isGuest()){openAccount();return;}$('workspaces-dialog').showModal();savedList().catch(error=>status(error.message,true));});$('close-workspaces').addEventListener('click',()=>$('workspaces-dialog').close());$('mobile-help').addEventListener('click',()=>{$('workspaces-dialog').close();$('help-dialog').showModal();});
  $('open-help').addEventListener('click',()=>$('help-dialog').showModal());$('close-help').addEventListener('click',()=>$('help-dialog').close());
  $('zoom-in').addEventListener('click',()=>{zoom=Math.min(4,zoom*1.25);drawNetwork();});$('zoom-out').addEventListener('click',()=>{zoom=Math.max(.5,zoom/1.25);drawNetwork();});$('zoom-reset').addEventListener('click',()=>{zoom=1;pan={x:0,y:0};drawNetwork();});
