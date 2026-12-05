@@ -162,6 +162,8 @@ window.createCorgWorkflow = function (context) {
     diagram.querySelectorAll('[role="button"]').forEach(node => { node.removeAttribute('role'); node.removeAttribute('tabindex'); });
     figure.append(diagram); out.add('figcaption', $('map-help').textContent + ' Положение узлов условно.', figure); out.doc.body.append(figure);
     out.add('h2', 'Ближайшие по всем координатам');
+    const group = c.groups[c.state.dataset.indexOf(host)] + 1;
+    out.add('p', `${c.groupSource()}. Группа устройства в текущем наборе — ${group}.`);
     out.table(['Устройство', 'Косинусное сходство'], c.nearest().slice(0, 10).map(n => [n.host.id, n.score.toFixed(4)]));
     out.add('p', `Сравниваемая пара: ${host.id} и ${c.comparator.id}. Сходство: ${c.math.cosine(host, c.comparator).toFixed(4)}.`);
     if (c.state.kind === 'flows') {
@@ -193,12 +195,13 @@ window.createCorgWorkflow = function (context) {
   });
   $('export-changes').addEventListener('click', () => {
     if (!report) return;
-    const out = documentReport('Изменения между двумя окнами');
+    const c = context(), out = documentReport('Изменения между двумя окнами');
+    out.add('p', c.comparisonSource(report.kind));
     out.add('p', `Общих устройств: ${report.changes.length}. Новых: ${report.newHosts.length}. Отсутствуют во втором окне: ${report.missingHosts.length}. Отчёт содержит все общие устройства независимо от фильтра на экране.`);
     out.table(['Устройство', 'Сходство', 'Группа: до → после', 'Новые контакты', 'Больше не наблюдались'], report.changes.map(c => [c.id, c.similarity.toFixed(4), `${c.beforeGroup + 1} → ${c.afterGroup + 1}`, report.kind === 'flows' ? c.added.join(', ') || 'Нет' : 'Нет записей', report.kind === 'flows' ? c.removed.join(', ') || 'Нет' : 'Нет записей']));
     out.add('h2', 'Появились во втором окне'); out.add('p', report.newHosts.join(', ') || 'Нет');
     out.add('h2', 'Отсутствуют во втором окне'); out.add('p', report.missingHosts.join(', ') || 'Нет');
     out.add('p', 'Группы второго окна назначены относительно центров первого. Для трафика используется общая шкала признаков. Отсутствие устройства или контакта в CSV не доказывает отключение.'); out.finish('corgcode-changes.html');
   });
-  return {annotation, syncSelected, matches, directory, renderWatch, changeRows};
+  return {annotation, syncSelected, matches, directory, renderWatch, changeRows, clearChangeReport() { report = null; }};
 };

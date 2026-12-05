@@ -1,3 +1,4 @@
+const { readFile } = require('node:fs/promises');
 const { expect, test } = require('@playwright/test');
 
 test('uploaded traffic is embedded, visualized and restored from PostgreSQL', async ({ page }) => {
@@ -43,6 +44,11 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   });
   await expect(page.locator('#changes-source')).toContainText('из исходных CSV');
   await expect(page.locator('#change-detail')).toContainText('gamma');
+  const changesExport = page.waitForEvent('download');
+  await page.locator('#export-changes').click();
+  const changesReport = await readFile(await (await changesExport).path(), 'utf8');
+  expect(changesReport).toContain('признаки активности из исходных CSV');
+  expect(changesReport).not.toContain('traffic-profile-v1');
 
   await page.locator('nav [data-view="case"]').click();
   await page.locator('#operator-note').fill('Сохранить после повторного расчёта');
@@ -60,6 +66,16 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   await expect(page.locator('#operator-note')).toHaveValue('Сохранить после повторного расчёта');
   await expect(page.locator('#host-label')).toHaveValue('Обработанный узел');
   await expect(page.locator('#compare-host')).toHaveValue('gamma');
+  const caseExport = page.waitForEvent('download');
+  await page.locator('#export-case').click();
+  const caseReport = JSON.parse(await readFile(await (await caseExport).path(), 'utf8'));
+  expect(caseReport.model).toEqual(next.provenance);
+  expect(caseReport.dimensions).toBe(next.stats.dimensions);
+  const htmlExport = page.waitForEvent('download');
+  await page.locator('#export-readable').click();
+  const htmlReport = await readFile(await (await htmlExport).path(), 'utf8');
+  expect(htmlReport).toContain('traffic-profile-v1');
+  expect(htmlReport).toContain('Группа устройства в текущем наборе');
   const beforeSave = await page.request.get('/api/workspaces/' + id);
   expect((await beforeSave.json()).inferenceId).toBe(prediction.jobId);
 

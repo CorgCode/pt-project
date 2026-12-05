@@ -377,14 +377,81 @@
    });
    $('incident-timeline').replaceChildren(...timeline);
  }
- function renderChanges(){if(!payload)return;renderIncident();
- $('changes-source').hidden=!payload.baseline||!state.model;
- $('changes-source').textContent='Для обоих периодов используются признаки активности из исходных CSV. Группы и оценки сходства рассчитываются на общей шкале этих признаков.';$('changes-empty').hidden=!!payload.baseline;$('changes-content').hidden=!payload.baseline;if(!payload.baseline)return;try{const report=math.compareWindows(math.parseCSV(payload.baseline),state.raw||state,Number($('group-count').value));$('changes-summary').textContent=`Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;const filtered=workflow.changeRows(report);
- if(report.kind==='flows'){
-   const hostsWithNewContacts=report.changes.filter(change=>change.added.length>0).length;
-   $('changes-summary').textContent+=` · с новыми контактами: ${hostsWithNewContacts}`;
-   filtered.sort((a,b)=>b.added.length-a.added.length||b.removed.length-a.removed.length||a.similarity-b.similarity);
- }$('change-list').replaceChildren(...filtered.map(c=>{const row=element('div',undefined,'change-row');row.append(element('strong',hostNameWithId(c.id)));for(const[value,label]of [[c.similarity.toFixed(3),'сходство до / после'],[`${c.beforeGroup+1} → ${c.afterGroup+1}`,'группа первого окна'],[state.kind==='flows'?`+${c.added.length} / −${c.removed.length}`:'Нет записей','изменение контактов']]){const cell=element('span',value);cell.append(element('small',label));row.append(cell);}const button=element('button','До и после');button.type='button';button.addEventListener('click',()=>{renderChangeDetail(c);$('change-detail').scrollIntoView?.({block:'nearest'});status(state.kind==='flows'?`Новые контакты: ${c.added.join(', ')||'нет'}. Исчезнувшие: ${c.removed.join(', ')||'нет'}.`:`Профиль ${c.id} изменился: сходство ${c.similarity.toFixed(3)}.`);});row.append(button);return row;}));$('change-detail').hidden=!filtered.length;if(filtered.length)renderChangeDetail(filtered[0]);else $('change-list').append(element('p','Нет устройств по выбранным условиям. Измените фильтр.','small'));}catch(error){$('changes-content').hidden=true;$('changes-empty').hidden=false;status('Окна нельзя сравнить: '+error.message,true);}}
+ let comparisonCache = null;
+ function comparisonSource(kind) {
+   return kind === 'flows'
+     ? 'Для обоих периодов используются признаки активности из исходных CSV на общей шкале.'
+     : 'Для обоих периодов используются координаты загруженных векторов.';
+ }
+ function compareBaseline(csv) {
+   const current = state.raw || state;
+   const count = payload.settings.groupCount;
+   if (comparisonCache?.current === current && comparisonCache.csv === csv && comparisonCache.count === count) {
+     return comparisonCache.report;
+   }
+   const report = math.compareWindows(math.parseCSV(csv),current,count);
+   comparisonCache = {current,csv,count,report};
+   return report;
+ }
+ function renderChanges() {
+   if (!payload) return;
+   renderIncident();
+   workflow.clearChangeReport();
+   $('changes-source').hidden = true;
+   $('changes-empty').hidden = Boolean(payload.baseline);
+   $('changes-content').hidden = !payload.baseline;
+   if (!payload.baseline) {
+     comparisonCache = null;
+     return;
+   }
+   try {
+     const report = compareBaseline(payload.baseline);
+     const traffic = report.kind === 'flows';
+     $('changes-source').textContent = comparisonSource(report.kind);
+     $('changes-source').hidden = false;
+     $('changes-summary').textContent = `Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;
+     const filtered = workflow.changeRows(report);
+     if (traffic) {
+       const hostsWithNewContacts = report.changes.filter(change => change.added.length > 0).length;
+       $('changes-summary').textContent += ` · с новыми контактами: ${hostsWithNewContacts}`;
+       filtered.sort((a,b) => b.added.length-a.added.length || b.removed.length-a.removed.length || a.similarity-b.similarity);
+     }
+     $('change-list').replaceChildren(...filtered.map(change => {
+       const row = element('div', undefined, 'change-row');
+       row.append(element('strong', hostNameWithId(change.id)));
+       const columns = [
+         [change.similarity.toFixed(3), 'сходство до / после'],
+         [`${change.beforeGroup+1} → ${change.afterGroup+1}`, 'группа первого окна'],
+         [traffic ? `+${change.added.length} / −${change.removed.length}` : 'Нет записей', 'изменение контактов'],
+       ];
+       for (const [value,label] of columns) {
+         const cell = element('span', value);
+         cell.append(element('small', label));
+         row.append(cell);
+       }
+       const button = element('button', 'До и после');
+       button.type = 'button';
+       button.addEventListener('click', () => {
+         renderChangeDetail(change);
+         $('change-detail').scrollIntoView?.({block:'nearest'});
+         status(traffic
+           ? `Новые контакты: ${change.added.join(', ')||'нет'}. Исчезнувшие: ${change.removed.join(', ')||'нет'}.`
+           : `Профиль ${change.id} изменился: сходство ${change.similarity.toFixed(3)}.`);
+       });
+       row.append(button);
+       return row;
+     }));
+     $('change-detail').hidden = !filtered.length;
+     if (filtered.length) renderChangeDetail(filtered[0]);
+     else $('change-list').append(element('p','Нет устройств по выбранным условиям. Измените фильтр.','small'));
+   } catch (error) {
+     workflow.clearChangeReport();
+     $('changes-source').hidden = true;
+     $('changes-content').hidden = true;
+     $('changes-empty').hidden = false;
+     status('Окна нельзя сравнить: ' + error.message,true);
+   }
+ }
  function renderChangeDetail(change){const root=$('change-detail');root.replaceChildren(element('h3',hostNameWithId(change.id)+' · первое → второе окно'));if(state.kind==='flows'){const measures=element('div',undefined,'period-measures');for(const[key,label]of [['outgoing','Исходящих записей'],['incoming','Входящих записей'],['sentBytes','Отправлено байт'],['receivedBytes','Получено байт']]){const row=element('div');row.append(element('span',label),element('strong',change.before.activity[key].toLocaleString('ru-RU')+' → '+change.after.activity[key].toLocaleString('ru-RU')));measures.append(row);}root.append(measures);for(const[label,ids]of [['Новые контакты',change.added],['Больше не наблюдались',change.removed]]){root.append(element('h4',label));const links=element('div',undefined,'chips');if(!ids.length)links.append(element('p','Нет','small'));ids.forEach(id=>{const host=state.dataset.find(h=>h.id===id);if(!host){links.append(element('span',id,'small'));return;}const b=element('button',hostNameWithId(id));b.type='button';b.addEventListener('click',()=>{mode='traffic';select(id);view('devices');});links.append(b);});root.append(links);}
  const inspect=element('button','Проверить контакты '+change.id,'glass');
  inspect.type='button';
@@ -406,9 +473,8 @@
    if (file.size > 3*1024*1024) throw Error('Поддерживается CSV до 3 МБ.');
    const csv = await file.text();
    if (!isCurrent()) return;
-   const data = math.parseCSV(csv);
    if (baseline) {
-    math.compareWindows(data,state.raw||state,Number($('group-count').value));
+    compareBaseline(csv);
     payload.baseline=csv;
     $('baseline-name').textContent=file.name;
     dirty();
@@ -416,6 +482,7 @@
     status('Первое окно загружено. Можно сравнивать изменения.');
     return;
    }
+   const data = math.parseCSV(csv);
    if (!(await preserve()) || !isCurrent()) return;
    const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
    let fallback = '';
@@ -444,7 +511,22 @@
   }
  }
  function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- function exportCase(){const report={product:'CorgCode',dataset:payload.name,sample:payload.sample,device:selected.id,group:groups[state.dataset.indexOf(selected)]+1,activity:selected.activity||null,neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),observedContacts:contacts(state,selected.id),comparedWith:comparator.id,comparisonCosine:math.cosine(selected,comparator),operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',annotation:workflow.annotation(selected.id),limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.'};download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');}
+ function exportCase() {
+   const report = {
+     product:'CorgCode', dataset:payload.name, sample:payload.sample, device:selected.id,
+     source:groupSource(), model:state.model ?? null, dimensions:state.stats.dimensions,
+     group:groups[state.dataset.indexOf(selected)]+1,
+     activity:selected.activity||null,
+     neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),
+     observedContacts:contacts(state,selected.id),
+     comparedWith:comparator.id, comparisonCosine:math.cosine(selected,comparator),
+     operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',
+     annotation:workflow.annotation(selected.id),
+     limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.',
+   };
+   download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');
+   status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');
+ }
  const sidebarToggle = $('toggle-sidebar');
  sidebarToggle.addEventListener('click', () => {
    const sidebar = $('workspace-sidebar');
@@ -496,7 +578,7 @@
  $('zoom-in').addEventListener('click',()=>{zoom=Math.min(4,zoom*1.25);drawNetwork();});$('zoom-out').addEventListener('click',()=>{zoom=Math.max(.5,zoom/1.25);drawNetwork();});$('zoom-reset').addEventListener('click',()=>{zoom=1;pan={x:0,y:0};drawNetwork();});
  const network=$('network');network.addEventListener('pointerdown',e=>{if(e.button!==0||e.pointerType==='touch')return;drag={x:e.clientX,y:e.clientY,pan:{...pan}};dragged=false;});network.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)dragged=true;if(!dragged)return;network.setPointerCapture?.(e.pointerId);const rect=network.getBoundingClientRect(),width=innerWidth<700?360:760;pan={x:drag.pan.x-dx/rect.width*width/zoom,y:drag.pan.y-dy/rect.width*width/zoom};network.classList.add('is-dragging');drawNetwork();});const endDrag=()=>{drag=null;network.classList.remove('is-dragging');setTimeout(()=>dragged=false,0);};network.addEventListener('pointerup',endDrag);network.addEventListener('pointercancel',endDrag);let mobile=innerWidth<700;window.addEventListener('resize',()=>{const next=innerWidth<700;if(next!==mobile){mobile=next;zoom=1;pan={x:0,y:0};drawNetwork();}});
  window.addEventListener('beforeunload',e=>{if($('save-state').textContent.includes('несохранённые')){e.preventDefault();e.returnValue='';}});
- workflow=window.createCorgWorkflow(()=>({state,selected,comparator,groups,mode,payload,math,element,select,view,dirty,status,download,nearest,contacts,renderList,renderChanges,hostName}));
+ workflow=window.createCorgWorkflow(()=>({state,selected,comparator,groups,mode,payload,math,element,select,view,dirty,status,download,nearest,contacts,renderList,renderChanges,hostName,groupSource,comparisonSource}));
  if(siteMode){
   $('site-login').addEventListener('click',()=>openAccount());
   $('site-register').addEventListener('click',()=>openAccount(false,true));

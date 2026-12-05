@@ -84,7 +84,7 @@
 <section id="view-watch" class="view" hidden><div class="section-intro"><div><h2>Под наблюдением.</h2><p>Важные устройства, которые вы отметили вручную. Статус помогает вернуться к незавершённому разбору.</p></div><button id="export-watch" class="glass">Скачать список ↓</button></div><p id="watch-count" class="small" role="status"></p><div id="watch-list" class="watch-list"></div></section></main></div>
 <dialog id="help-dialog"><button class="dialog-close" id="close-help" aria-label="Закрыть">×</button><h2>Ваши данные. Два формата.</h2><h3>Записи трафика</h3><p>Обязательны <code>src</code> и <code>dst</code>. Дополнительно: bytes, packets, dst_port, proto.</p><pre>src,dst,bytes,packets,dst_port,proto
 pc-01,service-01,2400,12,443,TCP
-pc-02,service-01,1800,9,443,TCP</pre><p class="small">До 10 000 строк и 500 устройств. Из них строятся 20 простых признаков; обученная ML-модель при этом не запускается.</p><h3>Готовые профили из модели</h3><pre>host_id,emb_0,emb_1,emb_2
+pc-02,service-01,1800,9,443,TCP</pre><p class="small">До 10 000 строк и 500 устройств. Рабочее место использует доступные эмбеддинги модели или строит 20 признаков активности из CSV.</p><h3>Готовые профили из модели</h3><pre>host_id,emb_0,emb_1,emb_2
 pc-01,0.2,0.8,-0.1
 pc-02,0.3,0.7,-0.2</pre><p class="small">От 2 до 500 устройств, до 1024 координат. Для сравнения периодов нужны одинаковые оси. По векторам нельзя восстановить реальные контакты. Один CSV — до 3 МБ.</p></dialog>
 <dialog id="workspaces-dialog"><button class="dialog-close" id="close-workspaces" aria-label="Закрыть">×</button><h2>Рабочие наборы</h2><div id="workspace-dialog-list"></div><button class="glass" id="mobile-help">Форматы CSV ↗</button></dialog>
