@@ -161,3 +161,53 @@ test('contacts, groups, watchlist and reports work with the demo', async ({ page
   await page.locator('#export-readable').click();
   expect((await report).suggestedFilename()).toMatch(/\.html$/);
 });
+
+test('group profiles, service evidence and export work on a narrow screen', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/lab/register/');
+  await page.getByLabel('Имя пользователя').fill('clustering-review');
+  await page.getByLabel('Пароль').fill(process.env.PT_LAB_TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
+  await expect(page).toHaveURL(/\/lab\/$/);
+  await page.evaluate(() => { location.hash = 'groups'; });
+  await expect(page.locator('#cluster-map circle')).toHaveCount(15);
+  const buttons = page.locator('#group-list button');
+  let foundObservedServices = false;
+  for (const button of await buttons.all()) {
+    await button.focus();
+    await button.press('Enter');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    foundObservedServices ||= await page.locator('.group-services li').count() > 0;
+  }
+  expect(foundObservedServices).toBe(true);
+  await page.locator('#view-groups').scrollIntoViewIfNeeded();
+  await page.screenshot({path:testInfo.outputPath('group-profiles-mobile.png'), fullPage:true});
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  const downloaded = page.waitForEvent('download');
+  await page.locator('#export-groups').click();
+  const file = await downloaded;
+  const report = JSON.parse(await require('node:fs/promises').readFile(await file.path(), 'utf8'));
+  expect(report.method).toBe('spherical-k-means');
+  expect(report.groups.reduce((count, group) => count + group.size, 0)).toBe(15);
+  expect(report.groups.flatMap(group => group.services)).toEqual(expect.arrayContaining([
+    { protocol: 'TCP', port: '443', hosts: 1, flows: 60 },
+    { protocol: 'UDP', port: '53', hosts: 1, flows: 60 },
+  ]));
+
+  await page.locator('#group-members button').first().press('Enter');
+  await expect(page.locator('#view-devices')).toBeVisible();
+  await expect(page.locator('#view-title')).toBeFocused();
+
+  await page.locator('#current-file').setInputFiles({
+    name: 'scaled.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('host_id,emb_0\nalpha,1e200\nbeta,2e200\n'),
+  });
+  await expect(page.locator('#selected-id')).toHaveText('alpha');
+  await page.evaluate(() => { history.replaceState(null, '', '/lab/'); location.hash = 'groups'; });
+  await expect(page.locator('#group-count-note')).toContainText('1 из 3');
+  await expect(page.locator('#group-profile')).toContainText('1.000');
+  await expect(page.locator('#group-profile')).not.toContainText('Порты назначения');
+  await expect(page.locator('#cluster-map circle[cx="425"]')).toHaveCount(2);
+});

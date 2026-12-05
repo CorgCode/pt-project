@@ -32,4 +32,15 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   expect((await openResponse.json()).inference.dataset).toEqual(prediction.dataset);
   await expect(page.locator('#embedding-model')).toContainText('traffic-profile-v1');
   await expect(page.locator('#network')).toContainText('beta');
+  await page.evaluate(() => { location.hash = 'groups'; });
+  await expect(page.locator('#group-source')).toContainText('traffic-profile-v1');
+  await expect(page.locator('#cluster-map circle')).toHaveCount(3);
+
+  await page.evaluate(() => { location.hash = 'changes'; });
+  await page.locator('#baseline-file').setInputFiles({
+    name: 'earlier.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('src,dst,bytes,packets,proto,dst_port\nalpha,beta,100,2,tcp,443\n'),
+  });
+  await expect(page.locator('#changes-source')).toContainText('из исходных CSV');
+  await expect(page.locator('#change-detail')).toContainText('gamma');
 });

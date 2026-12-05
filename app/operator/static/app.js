@@ -54,7 +54,7 @@
    return name === id ? id : `${name} · ${id}`;
  }
  const featureNames=['Исходящие записи','Входящие записи','Байты отправлено','Байты получено','Пакеты отправлено','Пакеты получено','Разных контактов','Всего записей'];
- let state=null,selected=null,comparator=null,groups=[],projection=[],currentView='devices',mode='similar',workspaceId=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
+ let state=null,selected=null,comparator=null,groups=[],groupProfiles=[],projection=[],currentView='devices',mode='similar',workspaceId=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
  const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  const svg=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
  function status(text,error=false){$('status').textContent=text;$('status').dataset.error=String(error);}
@@ -130,7 +130,7 @@
  function install(next,data,id=null){const {inference,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
   const modelLabel=$('embedding-model');
   if(modelLabel){modelLabel.hidden=!state.model;modelLabel.textContent=state.model?`Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`:'';}
-  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;groups=math.group(state.dataset,Number($('group-count').value));projection=math.project(state.dataset);selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
+  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;refreshGroups();projection=math.project(state.dataset.map(host=>({id:host.id,v:math.unit(host)})));selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
   const request=++intent;
@@ -146,7 +146,7 @@
  }
  function nearest(){return state.dataset.filter(h=>h!==selected).map(host=>({host,score:math.cosine(selected,host)})).sort((a,b)=>b.score-a.score);}
  function contacts(data,id){const found=new Map();for(const edge of data.connections||[]){if(edge.src!==id&&edge.dst!==id)continue;const other=edge.src===id?edge.dst:edge.src;if(other===id)continue;const previous=found.get(other)||{id:other,flows:0,bytes:0};previous.flows+=edge.flows;previous.bytes+=edge.bytes;found.set(other,previous);}return [...found.values()].sort((a,b)=>b.flows-a.flows);}
- function select(id){const host=state.dataset.find(h=>h.id===id);if(!host)return;selected=host;const near=nearest();if(!comparator||comparator===selected)comparator=near[0].host;$('selected-group').textContent=`Группа ${groups[state.dataset.indexOf(host)]+1} · ${state.stats.dimensions} признаков`;$('activity').replaceChildren();$('activity-help').hidden=!host.activity;if(host.activity){for(const[label,value]of [['Исходящих записей',host.activity.outgoing],['Входящих записей',host.activity.incoming],['Разных контактов',host.activity.contacts],['Отправлено байт',host.activity.sentBytes],['Получено байт',host.activity.receivedBytes]]){const row=element('div');row.append(element('span',label),element('b',value.toLocaleString('ru-RU')));$('activity').append(row);}}else $('activity').append(element('p','Векторы описывают поведение, но не содержат исходные записи обмена.','small'));renderList();drawNetwork();renderNeighbors();renderCase();workflow.syncSelected();if(currentView==='groups')drawClusters();window.__corgState={state,selected,comparator,groups,payload};}
+ function select(id){const host=state.dataset.find(h=>h.id===id);if(!host)return;selected=host;const near=nearest();if(!comparator||comparator===selected)comparator=near[0].host;$('selected-group').textContent=`Группа ${groups[state.dataset.indexOf(host)]+1} · ${state.stats.dimensions} признаков`;$('activity').replaceChildren();$('activity-help').hidden=!host.activity;if(host.activity){for(const[label,value]of [['Исходящих записей',host.activity.outgoing],['Входящих записей',host.activity.incoming],['Разных контактов',host.activity.contacts],['Отправлено байт',host.activity.sentBytes],['Получено байт',host.activity.receivedBytes]]){const row=element('div');row.append(element('span',label),element('b',value.toLocaleString('ru-RU')));$('activity').append(row);}}else $('activity').append(element('p','Векторы описывают поведение, но не содержат исходные записи обмена.','small'));renderList();drawNetwork();renderNeighbors();renderCase();workflow.syncSelected();window.__corgState={state,selected,comparator,groups,payload};}
  function renderGroupOptions(){const actual=[...new Set(groups)].sort((a,b)=>a-b);$('group-filter').replaceChildren(new Option('Все группы',''),...actual.map(g=>new Option('Группа '+(g+1),g)));}
  function renderList(){const query=$('host-search').value.trim().toLocaleLowerCase('ru'),filter=$('group-filter').value;const rows=workflow.directory(state.dataset.filter((h,i)=>workflow.matches(h,query)&&(filter===''||groups[i]===Number(filter))));$('directory-count').textContent=rows.length;$('host-list').replaceChildren(...rows.slice(0,limit).map(host=>{const button=element('button');button.type='button';button.setAttribute('aria-pressed',String(host===selected));const meta=workflow.annotation(host.id);button.title=[host.id,meta.label,...meta.tags].filter(Boolean).join(' · ');button.dataset.status=meta.status;button.dataset.watch=String(meta.watch);const dot=element('i',undefined,'dot');dot.dataset.group=groups[state.dataset.indexOf(host)];button.append(dot,element('span',(meta.watch?'★ ':'')+hostName(host.id)));button.addEventListener('click',()=>select(host.id));return button;}));if(!rows.length)$('host-list').append(element('p','Устройства не найдены. Измените поиск или группу.','small'));$('more-hosts').hidden=rows.length<=limit;}
  function renderNeighbors(){const traffic=mode==='traffic',rows=traffic?contacts(state,selected.id).slice(0,5).map(c=>({...c,host:state.dataset.find(h=>h.id===c.id)})):nearest().slice(0,5);$('neighbors-title').textContent=traffic?'Наблюдавшиеся контакты':'Рядом по поведению';$('neighbors').replaceChildren(...rows.map(n=>{const b=element('button');b.type='button';b.append(element('span',hostName(n.host.id)),element('span',traffic?n.flows+' зап.':n.score.toFixed(3)));b.addEventListener('click',()=>select(n.host.id));return b;}));if(!rows.length)$('neighbors').append(element('p','В этом окне контактов не наблюдалось.','small'));}
@@ -205,7 +205,98 @@
    ? 'Здесь видно, с кем общалось устройство. Число на линии — сколько записей обмена есть в файле.'
    : 'Чем ближе число к 1, тем больше похоже поведение устройств. ' +
      (state.kind === 'flows' ? 'Чтобы увидеть, с кем устройство общалось, переключитесь на «Реальные контакты».' : 'В этом файле есть только профили устройств.');$('mode-similar').setAttribute('aria-pressed',String(mode==='similar'));$('mode-traffic').setAttribute('aria-pressed',String(mode==='traffic'));}
- function drawClusters(){const root=$('cluster-map'),xs=projection.map(p=>p.x),ys=projection.map(p=>p.y),minX=Math.min(...xs),minY=Math.min(...ys),dx=Math.max(...xs)-minX,dy=Math.max(...ys)-minY;const fragment=document.createDocumentFragment();fragment.append(svg('path',{d:'M 35 250 H 815 M 425 30 V 470',class:'axis'}));projection.forEach((p,i)=>{const cx=dx?45+(p.x-minX)/dx*760:425,cy=dy?45+(p.y-minY)/dy*410:250;const c=svg('circle',{cx,cy,r:state.dataset[i]===selected?10:6,'data-group':groups[i],class:state.dataset[i]===selected?'selected':'',role:'button',tabindex:0,'aria-label':`${p.hostId}, группа ${groups[i]+1}`});c.append(svg('title',{},p.hostId));keyChoose(c,()=>{select(p.hostId);view('devices');});fragment.append(c);});root.replaceChildren(fragment);const actual=[...new Set(groups)].sort((a,b)=>a-b);if(!actual.includes(activeGroup))activeGroup=actual[0];$('group-list').replaceChildren(...actual.map(g=>{const b=element('button');b.type='button';b.setAttribute('aria-pressed',String(g===activeGroup));const dot=element('i',undefined,'dot');dot.dataset.group=g;b.append(dot,element('span','Группа '+(g+1)),element('span',String(groups.filter(v=>v===g).length)));b.addEventListener('click',()=>{activeGroup=g;drawClusters();});return b;}));$('group-members').replaceChildren(...state.dataset.filter((h,i)=>groups[i]===activeGroup).map(h=>{const b=element('button',hostNameWithId(h.id));b.type='button';b.addEventListener('click',()=>{select(h.id);view('devices');});return b;}));}
+ function groupSource() {
+   if (state.model) return `Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`;
+   return state.kind === 'flows' ? 'Профили активности из записей CSV' : 'Профили из загруженных векторов';
+ }
+ function refreshGroups() {
+   groups = math.group(state.dataset, payload.settings.groupCount);
+   groupProfiles = math.groupProfiles(state, groups);
+   if (!groupProfiles.some(profile => profile.label === activeGroup)) activeGroup = groupProfiles[0].label;
+   $('group-source').textContent = groupSource();
+   const actual = groupProfiles.length;
+   $('group-count-note').textContent = actual < payload.settings.groupCount
+     ? `Получилось групп: ${actual} из ${payload.settings.groupCount}. Близкие или совпадающие профили могут попасть в одну группу.`
+     : '';
+ }
+ function drawClusters() {
+   const xs = projection.map(point => point.x), ys = projection.map(point => point.y);
+   const minX = Math.min(...xs), minY = Math.min(...ys);
+   const dx = Math.max(...xs) - minX, dy = Math.max(...ys) - minY;
+   const fragment = document.createDocumentFragment();
+   fragment.append(svg('path', {d:'M 35 250 H 815 M 425 30 V 470', class:'axis'}));
+   for (const [i, point] of projection.entries()) {
+     const group = groups[i];
+     const cx = dx ? 45+(point.x-minX)/dx*760 : 425;
+     const cy = dy ? 45+(point.y-minY)/dy*410 : 250;
+     const circle = svg('circle', {
+       cx, cy, r:6, 'data-group':group, class:state.dataset[i]===selected?'selected':'',
+       role:'button', tabindex:-1, 'aria-label':`${hostNameWithId(point.hostId)}, группа ${group+1}`,
+     });
+     circle.append(svg('title', {}, hostNameWithId(point.hostId)));
+     circle.addEventListener('click', () => openGroupDevice(point.hostId));
+     fragment.append(circle);
+   }
+   $('cluster-map').replaceChildren(fragment);
+   $('group-list').replaceChildren(...groupProfiles.map(({label,size}) => {
+     const button = element('button');
+     button.type = 'button';
+     button.dataset.cluster = label;
+     const dot = element('i', undefined, 'dot');
+     dot.dataset.group = label;
+     button.append(dot, element('span', `Группа ${label+1}`), element('span', String(size)));
+     button.addEventListener('click', () => showGroup(label));
+     return button;
+   }));
+   showGroup(activeGroup);
+ }
+ function openGroupDevice(id) {
+   select(id);
+   view('devices');
+   $('view-title').focus();
+ }
+ function showGroup(label) {
+   activeGroup = label;
+   const profile = groupProfiles.find(group => group.label === label);
+   for (const button of $('group-list').children)
+     button.setAttribute('aria-pressed', String(Number(button.dataset.cluster) === label));
+   for (const point of $('cluster-map').querySelectorAll('circle'))
+     point.classList.toggle('outside-group', Number(point.dataset.group) !== label);
+   const details = $('group-profile');
+   const cohesion = profile.cohesion === null
+     ? 'В группе одно устройство.'
+     : `Среднее сходство профилей: ${profile.cohesion.toFixed(3)}`;
+   details.replaceChildren(element('p', cohesion, 'small'));
+   if (state.kind === 'flows') {
+     details.append(element('h4', 'Порты назначения'));
+     if (profile.services.length) {
+       const list = element('ul', undefined, 'group-services');
+       for (const {protocol,port,hosts,flows} of profile.services.slice(0,5)) {
+         const row = element('li');
+         row.append(element('strong', [protocol,port].filter(Boolean).join(' / ')),
+           element('span', `${hosts} из ${profile.size} · ${flows.toLocaleString('ru-RU')} записей`, 'small'));
+         list.append(row);
+       }
+       details.append(list);
+     } else details.append(element('p', 'Для этой группы нет входящих записей с портом назначения.', 'small'));
+   }
+   $('group-members').replaceChildren(...profile.members.map(({id,similarity}) => {
+     const button = element('button', hostNameWithId(id));
+     button.type = 'button';
+     if (similarity !== null) button.append(element('span', `К центру группы: ${similarity.toFixed(3)}`, 'small'));
+     button.addEventListener('click', () => openGroupDevice(id));
+     return button;
+   }));
+ }
+ function exportGroups() {
+   const report = {
+     dataset:payload.name, sample:payload.sample, source:groupSource(),
+     model:state.model ?? null, method:'spherical-k-means', requestedGroups:payload.settings.groupCount,
+     groups:groupProfiles.map(({label,...profile}) => ({group:label+1,...profile})),
+   };
+   download(JSON.stringify(report,null,2), 'corgcode-groups.json', 'application/json;charset=utf-8');
+   status('Состав и профили групп сохранены в JSON.');
+ }
  function renderCase(){if(!selected)return;const options=state.dataset.filter(h=>h!==selected);$('compare-host').replaceChildren(...options.map(h=>new Option(hostNameWithId(h.id),h.id)));$('compare-host').value=comparator.id;$('case-title').textContent='Разбор · '+hostNameWithId(selected.id);$('note-host').textContent=hostNameWithId(selected.id);$('operator-note').value=Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'';const score=math.cosine(selected,comparator);$('comparison-summary').textContent=`${selected.id} и ${comparator.id}: сходство ${score.toFixed(3)}. Ближе к 1 — ближе направления профилей.`;const a=selected.v.map(x=>x/selected.norm),b=comparator.v.map(x=>x/comparator.norm);let ids=a.map((_,i)=>i);if(state.kind==='flows'&&!state.model)ids=ids.slice(0,8);else ids.sort((i,j)=>Math.abs(a[j])+Math.abs(b[j])-Math.abs(a[i])-Math.abs(b[i]));ids=ids.slice(0,8);const max=Math.max(...ids.flatMap(i=>[Math.abs(a[i]),Math.abs(b[i])]),.001);const chart=$('feature-chart');chart.setAttribute('viewBox',`0 0 800 ${ids.length*45+30}`);const fragment=document.createDocumentFragment();ids.forEach((i,row)=>{const y=24+row*45;fragment.append(svg('text',{x:0,y:y+10,class:'feature-label'},state.kind==='flows'&&!state.model?featureNames[i]:'Координата '+i));for(const[value,cls,offset]of [[a[i],'bar-a',0],[b[i],'bar-b',16]]){const w=Math.abs(value)/max*340;fragment.append(svg('rect',{x:240,y:y+offset-2,width:w,height:10,rx:4,class:cls}),svg('text',{x:590,y:y+offset+7,class:'feature-value'},value.toFixed(3)));}});chart.replaceChildren(fragment);$('feature-caption').textContent=`Верхняя полоса — ${selected.id}, нижняя — ${comparator.id}. ${state.kind==='flows'&&!state.model?'Показаны восемь простых признаков':'Показаны восемь наиболее выраженных координат'}. Сравниваются L2-нормированные значения; длина полосы — модуль, знак указан числом.`;const other=new Set(contacts(state,comparator.id).map(c=>c.id)),shared=contacts(state,selected.id).filter(c=>other.has(c.id));$('shared-copy').textContent=state.kind==='flows'?shared.length?`В файле найдено общих собеседников: ${shared.length}. Нажмите, чтобы проверить их окружение.`:'Общих контактов в этих записях нет. Похожесть может быть связана с объёмами или сервисами.':'Векторы не содержат записи обмена. Для проверки общих контактов загрузите CSV трафика.';$('shared-contacts').replaceChildren(...shared.map(c=>{const button=element('button',c.id+' ↗');button.type='button';button.addEventListener('click',()=>{mode='traffic';select(c.id);view('devices');});return button;}));}
  function renderIncident() {
    const panel = $('incident-context');
@@ -234,7 +325,9 @@
    });
    $('incident-timeline').replaceChildren(...timeline);
  }
- function renderChanges(){if(!payload)return;renderIncident();$('changes-empty').hidden=!!payload.baseline;$('changes-content').hidden=!payload.baseline;if(!payload.baseline)return;try{const report=math.compareWindows(math.parseCSV(payload.baseline),state.raw||state,Number($('group-count').value));$('changes-summary').textContent=`Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;const filtered=workflow.changeRows(report);
+ function renderChanges(){if(!payload)return;renderIncident();
+ $('changes-source').hidden=!payload.baseline||!state.model;
+ $('changes-source').textContent='Для обоих периодов используются признаки активности из исходных CSV. Группы и оценки сходства рассчитываются на общей шкале этих признаков.';$('changes-empty').hidden=!!payload.baseline;$('changes-content').hidden=!payload.baseline;if(!payload.baseline)return;try{const report=math.compareWindows(math.parseCSV(payload.baseline),state.raw||state,Number($('group-count').value));$('changes-summary').textContent=`Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;const filtered=workflow.changeRows(report);
  if(report.kind==='flows'){
    const hostsWithNewContacts=report.changes.filter(change=>change.added.length>0).length;
    $('changes-summary').textContent+=` · с новыми контактами: ${hostsWithNewContacts}`;
@@ -289,7 +382,8 @@
  });
  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.view)));
  $('host-search').addEventListener('input',()=>{limit=30;renderList();});$('group-filter').addEventListener('change',()=>{limit=30;renderList();});$('more-hosts').addEventListener('click',()=>{limit+=30;renderList();});
- $('group-count').addEventListener('change',()=>{payload.settings.groupCount=Number($('group-count').value);dirty();groups=math.group(state.dataset,Number($('group-count').value));renderGroupOptions();select(selected.id);drawClusters();renderChanges();workflow.renderWatch();});
+ $('group-count').addEventListener('change',()=>{payload.settings.groupCount=Number($('group-count').value);dirty();refreshGroups();renderGroupOptions();select(selected.id);drawClusters();renderChanges();workflow.renderWatch();});
+ $('export-groups').addEventListener('click',exportGroups);
  for(const name of ['similar','traffic'])$('mode-'+name).addEventListener('click',()=>{mode=name;zoom=1;pan={x:0,y:0};drawNetwork();renderNeighbors();});
  $('compare-host').addEventListener('change',()=>{comparator=state.dataset.find(h=>h.id===$('compare-host').value);renderCase();});$('operator-note').addEventListener('input',()=>{payload.notes={...payload.notes,[selected.id]:$('operator-note').value};dirty();});$('workspace-name').addEventListener('input',()=>{payload.name=$('workspace-name').value;dirty();});
  const helpKey = 'corgcode-context-help';
