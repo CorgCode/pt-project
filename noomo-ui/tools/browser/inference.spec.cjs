@@ -44,3 +44,51 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   await expect(page.locator('#changes-source')).toContainText('из исходных CSV');
   await expect(page.locator('#change-detail')).toContainText('gamma');
 });
+
+test('CSV import uses local profiles during an outage and keeps edits made while waiting', async ({ page }) => {
+  await page.goto('/lab/register/');
+  await page.getByLabel('Имя пользователя').fill('outage-review');
+  await page.getByLabel('Пароль').fill(process.env.PT_LAB_TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
+  await expect(page).toHaveURL(/\/lab\/$/);
+  await page.evaluate(() => { document.body.dataset.mlEnabled = 'true'; });
+
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('/api/inference/embeddings', async route => {
+    await waiting;
+    await route.fulfill({ status: 503, json: { error: 'Модель временно недоступна.' } });
+  });
+
+  await page.locator('#current-file').setInputFiles({
+    name: 'outage.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('src,dst,bytes,packets,proto,dst_port\nalpha,beta,800,10,TCP,443\nbeta,gamma,100,2,UDP,53\n'),
+  });
+  await expect(page.locator('#status')).toContainText('Вычисляем эмбеддинги');
+  await page.locator('#to-case').click();
+  await page.locator('#operator-note').fill('Отметка во время инференса');
+  const previousSave = page.waitForResponse(r => r.url().endsWith('/api/workspaces') && r.request().method() === 'POST');
+  release();
+  const previous = await previousSave;
+  expect(previous.ok()).toBe(true);
+  expect(Object.values(previous.request().postDataJSON().notes)).toContain('Отметка во время инференса');
+
+  await expect(page.locator('#workspace-name')).toHaveValue('outage');
+  await expect(page.locator('#status')).toContainText('CSV загружен, используются локальные признаки');
+  await page.evaluate(() => { location.hash = 'groups'; });
+  await expect(page.locator('#group-source')).toHaveText('Профили активности из записей CSV');
+  await expect(page.locator('#cluster-map circle')).toHaveCount(3);
+
+  await page.getByText('Действия с набором', { exact: true }).click();
+  const fallbackSave = page.waitForResponse(r => r.url().endsWith('/api/workspaces') && r.request().method() === 'POST');
+  await page.locator('#save-workspace').click();
+  const saved = await fallbackSave;
+  expect(saved.ok()).toBe(true);
+  expect(saved.request().postDataJSON()).not.toHaveProperty('inferenceId');
+  await expect(page.locator('#save-state')).toHaveText('Сохранено на компьютере');
+
+  await page.reload();
+  await expect(page.locator('#workspace-name')).toHaveValue('outage');
+  await expect(page.locator('#group-source')).toHaveText('Профили активности из записей CSV');
+  await expect(page.locator('#cluster-map circle')).toHaveCount(3);
+});

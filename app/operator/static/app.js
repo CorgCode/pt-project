@@ -89,7 +89,12 @@
    $('saved-workspaces').replaceChildren();
    $('workspace-dialog-list').replaceChildren();
   }
-  if(!response.ok)throw Error(data.error||(response.status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить запрос.'));
+  if (!response.ok) {
+   const error = Error(data.error || (response.status === 429
+     ? 'Слишком много запросов. Повторите позже.' : 'Не удалось выполнить запрос.'));
+   error.status = response.status;
+   throw error;
+  }
   return data;
  }
  async function signIn(event){
@@ -129,7 +134,10 @@
  }
  function install(next,data,id=null){const {inference,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
   const modelLabel=$('embedding-model');
-  if(modelLabel){modelLabel.hidden=!state.model;modelLabel.textContent=state.model?`Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`:'';}
+  if(modelLabel){
+   modelLabel.hidden=data.sample && !state.model;
+   modelLabel.textContent=groupSource();
+  }
   payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;refreshGroups();projection=math.project(state.dataset.map(host=>({id:host.id,v:math.unit(host)})));selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
@@ -344,16 +352,55 @@
  async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
  async function save(){if(isGuest()){openAccount(true);return false;}if(saving){status('Подождите завершения сохранения.');return false;}saving=true;const currentRevision=revision,oldId=workspaceId,originalPayload=payload,data=JSON.parse(JSON.stringify({...payload,name:$('workspace-name').value}));$('save-state').textContent='Сохраняем…';$('save-workspace').disabled=true;$('save-note').disabled=true;try{const result=await api('/api/workspaces'+(oldId?'/'+oldId:''),{method:oldId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(payload===originalPayload&&workspaceId===oldId){workspaceId=result.id;$('save-state').textContent=revision===currentRevision?'Сохранено на компьютере':'Есть несохранённые изменения';}await savedList();return true;}catch(error){$('save-state').textContent='Есть несохранённые изменения';status('Не удалось сохранить: '+error.message,true);if(isGuest())openAccount(true);return false;}finally{saving=false;$('save-workspace').disabled=false;$('save-note').disabled=false;}}
  async function preserve(){if(isGuest()&&$('save-state').textContent.includes('несохранённые'))return window.confirm('Перейти к другому набору без сохранения текущих изменений?');while($('save-state').textContent.includes('несохранённые'))if(!(await save()))return false;return true;}
- async function importFile(file,baseline=false){if(!file)return;const currentIntent=baseline?intent:++intent,request=baseline?++baselineRequest:++importRequest;try{if(file.size>3*1024*1024)throw Error('Поддерживается CSV до 3 МБ.');const csv=await file.text();if(request!==(baseline?baselineRequest:importRequest)||currentIntent!==intent)return;const data=math.parseCSV(csv);if(baseline){math.compareWindows(data,state.raw||state,Number($('group-count').value));payload.baseline=csv;$('baseline-name').textContent=file.name;dirty();renderChanges();status('Первое окно загружено. Можно сравнивать изменения.');}else{if(!(await preserve()))return;if(currentIntent!==intent)return;
-   const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
-   if(document.body.dataset.mlEnabled==='true'&&!isGuest()&&data.kind==='flows'){
-    status('Вычисляем эмбеддинги…');
-    const result=await api('/api/inference/embeddings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv})});
-    if(currentIntent!==intent||request!==importRequest)return;
-    stored.inferenceId=result.jobId;
-    stored.inference=result;
+ async function importFile(file, baseline=false) {
+  if (!file) return;
+  const currentIntent = baseline ? intent : ++intent;
+  const request = baseline ? ++baselineRequest : ++importRequest;
+  const isCurrent = () => currentIntent === intent &&
+    request === (baseline ? baselineRequest : importRequest);
+  try {
+   if (file.size > 3*1024*1024) throw Error('Поддерживается CSV до 3 МБ.');
+   const csv = await file.text();
+   if (!isCurrent()) return;
+   const data = math.parseCSV(csv);
+   if (baseline) {
+    math.compareWindows(data,state.raw||state,Number($('group-count').value));
+    payload.baseline=csv;
+    $('baseline-name').textContent=file.name;
+    dirty();
+    renderChanges();
+    status('Первое окно загружено. Можно сравнивать изменения.');
+    return;
    }
-   openRequest++;baselineRequest++;install(data,stored);dirty();}}catch(error){if(request===(baseline?baselineRequest:importRequest)&&currentIntent===intent)status('Файл не загружен: '+error.message+' Рабочий набор сохранён.',true);}}
+   if (!(await preserve()) || !isCurrent()) return;
+   const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
+   let fallback = '';
+   if (document.body.dataset.mlEnabled === 'true' && !isGuest() && data.kind === 'flows') {
+    status('Вычисляем эмбеддинги…');
+    try {
+     const result = await api('/api/inference/embeddings', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({csv}),
+     });
+     stored.inferenceId=result.jobId;
+     stored.inference=result;
+    } catch (error) {
+     if (!isCurrent()) return;
+     if (error.status === 401 || error.status === 403) throw error;
+     fallback = error.status === 422 || error.status === 413
+       ? 'Модель не смогла обработать этот CSV.' : 'Эмбеддинги модели сейчас недоступны.';
+    }
+    // The operator may have edited the previous workspace during inference.
+    if (!isCurrent() || !(await preserve()) || !isCurrent()) return;
+   }
+   openRequest++;
+   baselineRequest++;
+   install(data,stored);
+   dirty();
+   if (fallback) status(fallback + ' CSV загружен, используются локальные признаки активности.');
+  } catch (error) {
+   if (isCurrent()) status('Файл не загружен: ' + error.message + ' Текущий набор остался открыт.',true);
+  }
+ }
  function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function exportCase(){const report={product:'CorgCode',dataset:payload.name,sample:payload.sample,device:selected.id,group:groups[state.dataset.indexOf(selected)]+1,activity:selected.activity||null,neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),observedContacts:contacts(state,selected.id),comparedWith:comparator.id,comparisonCosine:math.cosine(selected,comparator),operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',annotation:workflow.annotation(selected.id),limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.'};download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');}
  const sidebarToggle = $('toggle-sidebar');
