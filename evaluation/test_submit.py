@@ -215,3 +215,35 @@ def test_parallel_cli_uses_selected_board_and_keeps_default_results(board, monke
         assert result["n_bootstrap"] == 0
         assert result["reference_info"]["features_sha256"] == expected
     assert default_hashes() == before
+
+
+@pytest.mark.parametrize("damage", ["missing", "windows", "pipeline_manifest_sha256", "cohort_sha256", "seed", "split"])
+def test_validation_from_another_run_is_rejected_before_fitting(board, monkeypatch, damage):
+    submit.builtin(["random"])
+    path = board / "data/reference/validation/manifest.json"
+    manifest = json.loads(path.read_text())
+    if damage == "missing":
+        path.unlink()
+    else:
+        manifest[damage] = {} if damage == "windows" else "another-run"
+        path.write_text(json.dumps(manifest))
+    def never_fit(*args, **kwargs):
+        pytest.fail("the evaluator must not fit on incompatible validation")
+    monkeypatch.setattr(submit, "run", never_fit)
+    with pytest.raises((FileNotFoundError, ValueError), match="validation"):
+        submit.score(board / "submissions/random")
+    assert not (board / "results/random.json").exists()
+
+
+def test_validation_manifest_changes_invalidate_cached_scores(board):
+    submit.builtin(["random"])
+    folder = board / "submissions/random"
+    submit.score(folder)
+    assert submit.is_fresh(folder)
+    previous_code = submit._code_sha256()
+    path = board / "data/reference/validation/manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["files_sha256"]["edges.csv"] = "changed-validation-edges"
+    path.write_text(json.dumps(manifest))
+    assert not submit.is_fresh(folder)
+    assert submit._code_sha256() != previous_code

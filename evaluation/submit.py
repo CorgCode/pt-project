@@ -71,11 +71,16 @@ def test_windows() -> list[str]:
     ref = DATA / "reference"
     m = json.loads((ref / "test" / "manifest.json").read_text(encoding="utf-8"))
     windows = [w for w in ordered_windows(m["windows"]) if is_test(w)]
-    for window in windows:
+    # Validation fits the learned link score, so it must belong to this run too.
+    protocol_keys = ("windows", "pipeline_manifest_sha256", "cohort_sha256", "cohort_policy",
+                     "source_window", "seed", "data_kind", "synthetic")
+    for window in [*windows, "validation"]:
         manifest = ref / window / "manifest.json"
         if not manifest.is_file():
             raise FileNotFoundError(f"Нет эталона объявленного окна: {manifest}")
-        if json.loads(manifest.read_text(encoding="utf-8"))["windows"] != m["windows"]:
+        candidate = json.loads(manifest.read_text(encoding="utf-8"))
+        if (candidate.get("split") != ("validation" if window == "validation" else m.get("split"))
+                or any(candidate.get(key) != m.get(key) for key in protocol_keys)):
             raise ValueError(f"Эталон {window} относится к другому протоколу")
     return windows
 
@@ -94,7 +99,8 @@ def _train_file(sub: Path, w: str) -> Path:
 def _inputs(d: Path) -> list[Path]:
     ws = test_windows()
     return ([d / "embeddings.csv"] + [d / window_file(w) for w in ws] + [d / f"embeddings_{w}.csv" for w in ws]
-            + [d / "SHARED_COORDINATES", d / "AUTHOR"] + [DATA / "reference" / w / "manifest.json" for w in ws]
+            + [d / "SHARED_COORDINATES", d / "AUTHOR"]
+            + [DATA / "reference" / w / "manifest.json" for w in ["validation", *ws]]
             + _evaluation_code())
 
 
@@ -110,7 +116,8 @@ def keep_vectors_local(d: Path) -> None:
 
 def _code_sha256() -> str:
     """Версия оценки: код и эталоны. Не совпала у результата, векторов которого нет, — результат помечается."""
-    return _sha(*_evaluation_code(), *[DATA / "reference" / w / "manifest.json" for w in test_windows()])
+    return _sha(*_evaluation_code(),
+                *[DATA / "reference" / w / "manifest.json" for w in ["validation", *test_windows()]])
 
 
 def _evaluation_code() -> list[Path]:
