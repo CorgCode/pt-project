@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -61,6 +62,9 @@ class TrainConfig:
     hidden: int = 192
     dropout: float = 0.1
     log: bool = True
+    identity_weight: float = 0.0
+    architecture: str = "gcn"
+    donor_weight: float = 0.0
 
 
 @dataclass
@@ -109,7 +113,8 @@ def _link_positives(shard, source, pool: np.ndarray, n_hosts: int,
 
 
 def build_episode(shards: ShardSet, day: str, source_name: str = "train", *,
-                  features: str = "train", link_pairs: int = 4096) -> Episode:
+                  features: str = "train", link_pairs: int = 4096,
+                  source_tensors: WindowTensors | None = None) -> Episode:
     """Подготовить эпизод: срез дня-цели, матрицы метрики и положительные рёбра.
 
     ``features`` — окно, из которого берутся входные признаки модели. По умолчанию
@@ -123,7 +128,8 @@ def build_episode(shards: ShardSet, day: str, source_name: str = "train", *,
     t_new = (t - t.multiply(_binary(m))).tocsr()
     t_new.eliminate_zeros()
     host_col = host_columns(shards.partners, shards.hosts, keep, pool)
-    return Episode(day=day, tensors=window_tensors(shards.shard(features)), pool=pool,
+    tensors = source_tensors if source_tensors is not None else window_tensors(shards.shard(features))
+    return Episode(day=day, tensors=tensors, pool=pool,
                    pool_tensor=torch.from_numpy(pool.astype(np.int64)),
                    m=m, t=t, t_new=t_new, m_t=to_torch_sparse_t(m), host_col=host_col,
                    link_pos=_link_positives(shard, source, pool, shards.n_hosts, link_pairs))
@@ -167,15 +173,56 @@ def _dev_score(model: MDTGR, episode: Episode, weights) -> dict:
     return new_partner_metrics(z, episode.m, episode.t, episode.host_col)
 
 
+def _identity_loss(source: torch.Tensor, later: torch.Tensor, rows: torch.Tensor) -> torch.Tensor:
+    """Retrieve each later host among source hosts using the dynamic block alone."""
+    similarities = later[rows] @ source[rows].T / 0.07
+    labels = torch.arange(len(rows), device=similarities.device)
+    return (F.cross_entropy(similarities, labels) + F.cross_entropy(similarities.T, labels)) / 2
+
+
+def _donor_profiles(episode: Episode):
+    """Build sparse source contacts and reduce the influence of ubiquitous peers."""
+    from sklearn.preprocessing import normalize
+
+    counts = episode.m.copy()
+    counts.data = np.log1p(counts.data)
+    frequency = np.diff(counts.tocsc().indptr)
+    idf = np.log1p(counts.shape[0] / np.maximum(frequency, 1)).astype(np.float32)
+    return normalize(counts, copy=False).T.tocsr(), idf
+
+
+def _donor_loss(z: torch.Tensor, anchors: torch.Tensor, episode: Episode, profile) -> torch.Tensor:
+    """Teach retrieval of hosts whose source contacts include the anchor's future contacts."""
+    peer_profiles, idf = profile
+    rows = anchors.numpy()
+    future = _binary(episode.t_new[rows]).multiply(idf).tocsr()
+    relevance = torch.from_numpy((future @ peer_profiles).toarray())
+    batch = torch.arange(len(anchors))
+    relevance[batch, anchors] = 0
+    values, donors = relevance.topk(min(5, z.shape[0]), dim=1)
+    valid = values[:, 0] > 0
+    if not bool(valid.any()):
+        return z.sum() * 0
+    scores = z[anchors] @ z.T / 0.12
+    scores[batch, anchors] = -1e4
+    log_probabilities = scores[valid].log_softmax(dim=1)
+    weights = values[valid] / values[valid].sum(dim=1, keepdim=True)
+    return -(log_probabilities.gather(1, donors[valid]) * weights).sum(dim=1).mean()
+
+
 def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
-          allow_official_test: bool = False) -> dict:
+          allow_official_test: bool = False, holdout_start: float | None = None,
+          initialize: Callable[[MDTGR], None] | None = None,
+          on_epoch: Callable[[dict], None] | None = None) -> dict:
     """Обучить модель; вернуть историю и метрики dev."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     times = shards.manifest.get("window_times", {})
     for day in cfg.episodes:
         start = times.get(day, [0.0, 0.0])[0]
-        if start >= OFFICIAL_TEST_START and not allow_official_test:
+        if holdout_start is not None and (day not in times or times[day][1] > holdout_start):
+            raise ValueError(f"окно {day} отсутствует или пересекает границу обучения {holdout_start:.0f}")
+        if holdout_start is None and start >= OFFICIAL_TEST_START and not allow_official_test:
             raise ValueError(f"окно {day} начинается в {start:.0f} — это официальный test, "
                              "обучаться на нём нельзя")
     if cfg.dev and cfg.dev in cfg.episodes:
@@ -188,11 +235,18 @@ def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
     model = MDTGR(shards.n_hosts, shards.n_partners, shards.n_services,
                   int(shard.behavior.shape[1]), dim=cfg.dim, code_dim=cfg.code_dim,
                   bag_dim=cfg.bag_dim, service_dim=cfg.service_dim, hidden=cfg.hidden,
-                  dropout=cfg.dropout)
+                  dropout=cfg.dropout, architecture=cfg.architecture)
+    if initialize is not None:
+        initialize(model)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
 
-    episodes = [build_episode(shards, d, link_pairs=cfg.link_pairs) for d in cfg.episodes]
-    dev = build_episode(shards, cfg.dev, link_pairs=0) if cfg.dev else None
+    source_tensors = window_tensors(shard)
+    episodes = [build_episode(shards, d, link_pairs=cfg.link_pairs, source_tensors=source_tensors)
+                for d in cfg.episodes]
+    donor_profiles = [_donor_profiles(ep) for ep in episodes] if cfg.donor_weight else []
+    identity_windows = ([window_tensors(shards.shard(d)) for d in cfg.episodes]
+                        if cfg.identity_weight > 0 else [])
+    dev = build_episode(shards, cfg.dev, link_pairs=0, source_tensors=source_tensors) if cfg.dev else None
     history: list[dict] = []
     best = {"mrr": -1.0, "epoch": -1}
     started = time.time()
@@ -201,6 +255,8 @@ def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
         model.train()
         order = torch.randperm(len(episodes), generator=generator).tolist()
         totals = {"loss": 0.0, "partner": 0.0, "link": 0.0, "steps": 0}
+        identity_total = 0.0
+        donor_total = 0.0
         for j in order:
             ep = episodes[j]
             weights = _sample_weights(cfg, generator)
@@ -222,6 +278,15 @@ def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
                 neg = sample_negatives(n_pool, take, generator, z.device)
                 loss_l = link_loss(z, pos, neg)
                 loss = loss + cfg.link_weight * loss_l
+            if identity_windows:
+                later_window, _ = model.encode(identity_windows[j])
+                loss_i = _identity_loss(window, later_window, ep.pool_tensor[anchors])
+                loss = loss + cfg.identity_weight * loss_i
+                identity_total += float(loss_i.detach())
+            if donor_profiles:
+                loss_d = _donor_loss(z, anchors, ep, donor_profiles[j])
+                loss = loss + cfg.donor_weight * loss_d
+                donor_total += float(loss_d.detach())
             opt.zero_grad(set_to_none=True)
             loss.backward()
             clip_grad_norm_(model.parameters(), 1.0)
@@ -233,6 +298,10 @@ def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
 
         record = {"epoch": epoch, "seconds": round(time.time() - started, 1),
                   **{k: (v / max(totals["steps"], 1)) for k, v in totals.items() if k != "steps"}}
+        if identity_windows:
+            record["identity"] = identity_total / max(totals["steps"], 1)
+        if donor_profiles:
+            record["donor"] = donor_total / max(totals["steps"], 1)
         if dev is not None and (epoch % cfg.eval_every == 0 or epoch == cfg.epochs):
             record["dev"] = _dev_score(model, dev, cfg.weights)
             if record["dev"]["mrr"] is not None and record["dev"]["mrr"] > best["mrr"]:
@@ -240,6 +309,8 @@ def train(shards: ShardSet, cfg: TrainConfig, out_dir: Path, *,
                 torch.save({"model": model.state(), "train": asdict(cfg), "dev": record["dev"]},
                            out_dir / "best.pt")
         history.append(record)
+        if on_epoch is not None:
+            on_epoch(record)
         if cfg.log:
             dev_text = ""
             if "dev" in record:

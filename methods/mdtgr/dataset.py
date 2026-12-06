@@ -94,13 +94,16 @@ def load_shard(path: Path, n_partners: int, n_services: int) -> WindowShard:
 class ShardSet:
     """Набор срезов одного протокола: словари, когорта и ленивое чтение окон."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, cache_size: int | None = None):
         self.root = Path(root)
         self.manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
         self.vocab = json.loads((self.root / "vocab.json").read_text(encoding="utf-8"))
         self.partners: list[str] = list(self.vocab["partners"])
         self.services: list[str] = list(self.vocab["services"])
         self.windows: list[str] = list(self.manifest["windows"])
+        if cache_size is not None and cache_size < 1:
+            raise ValueError("cache_size must be positive")
+        self._cache_size = cache_size
         self._cache: dict[str, WindowShard] = {}
         self._hosts: list[str] | None = None
 
@@ -130,9 +133,13 @@ class ShardSet:
         return name in self.windows
 
     def shard(self, name: str) -> WindowShard:
-        if name not in self._cache:
-            self._cache[name] = load_shard(self.root / f"{name}.npz", self.n_partners, self.n_services)
-        return self._cache[name]
+        shard = self._cache.pop(name, None)
+        if shard is None:
+            shard = load_shard(self.root / f"{name}.npz", self.n_partners, self.n_services)
+            if self._cache_size is not None and len(self._cache) == self._cache_size:
+                del self._cache[next(iter(self._cache))]
+        self._cache[name] = shard
+        return shard
 
     def episode_days(self, days: list[str] | None = None) -> list[str]:
         """Дни, на которых учимся: по умолчанию все окна, кроме train и validation."""
