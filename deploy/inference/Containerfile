@@ -8,7 +8,7 @@ WORKDIR /srv/inference
 COPY deploy/inference/requirements.txt .
 COPY deploy/requirements.lock .
 RUN pip install --no-cache-dir -r requirements.txt -c requirements.lock
-COPY deploy/inference/service.py deploy/inference/adapter.py deploy/inference/traffic_profile.py deploy/inference/
+COPY deploy/inference/service.py deploy/inference/adapter.py deploy/inference/traffic_profile.py deploy/inference/explanation_worker.py deploy/inference/
 COPY hostquery/__init__.py hostquery/schema.py hostquery/store.py hostquery/errors.py hostquery/features.py hostquery/
 RUN chmod -R a+rX /srv/inference
 USER 10001:10001

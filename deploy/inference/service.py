@@ -20,6 +20,7 @@ from deploy.inference.adapter import (
     ADAPTER_API, MAX_EMBEDDING_RESPONSE, csv_digest, input_csv, validate_response,
 )
 from hostquery.schema import SCHEMA, envelope
+from deploy.inference.explanation_worker import ExplanationWorker
 
 MAX_BODY = 8 * 1024 * 1024
 
@@ -67,7 +68,17 @@ async def lifespan(app):
     app.state.lock = asyncio.Lock()
     app.state.explanation_jobs = {}
     app.state.explanation_tasks = set()
-    yield
+    app.state.explanation_worker = (ExplanationWorker(module, os.environ.get("PT_MODEL_DIR"), version, digest)
+                                    if callable(getattr(adapter, "explain_pair", None)) else None)
+    try:
+        yield
+    finally:
+        # Stop the child first, unblocking any pipe read before awaiting tasks.
+        if app.state.explanation_worker is not None:
+            await asyncio.to_thread(app.state.explanation_worker.close)
+        for task in tuple(app.state.explanation_tasks):
+            task.cancel()
+        await asyncio.gather(*app.state.explanation_tasks, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -75,8 +86,8 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.post("/v1/explanations")
 async def start_explanation(request: Request):
-    adapter = app.state.adapter
-    if not callable(getattr(adapter, "explain_pair", None)):
+    worker = app.state.explanation_worker
+    if worker is None:
         return JSONResponse({"error": "The loaded model does not support pair SHAP"}, status_code=501)
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         return JSONResponse({"error": "Expected JSON"}, status_code=415)
@@ -102,19 +113,9 @@ async def start_explanation(request: Request):
     for key, job in jobs.items():
         if job["fingerprint"] == fingerprint and job["status"] in {"running", "complete"}:
             return JSONResponse({"id": key, "status": job["status"]}, status_code=202)
-    if app.state.lock.locked():
-        return JSONResponse({"error": "Model busy"}, status_code=503)
-    await app.state.lock.acquire()
-    try:
-        prepared = await run_in_threadpool(adapter.preprocess, csv)
-        if len(prepared[1]) < 3 or not {first, second} <= set(prepared[1]):
-            raise ValueError("Unknown host")
-    except (ValueError, KeyError, TypeError, OverflowError):
-        app.state.lock.release()
-        return JSONResponse({"error": "Invalid model observation or host pair"}, status_code=422)
-    except BaseException:
-        app.state.lock.release()
-        raise
+    if worker.busy:
+        return JSONResponse({"error": "Explanation worker busy"}, status_code=503)
+    worker.busy = True
     while len(jobs) >= 16:
         oldest = next(key for key, job in jobs.items() if job["status"] != "running")
         del jobs[oldest]
@@ -125,17 +126,25 @@ async def start_explanation(request: Request):
         job.update(completed=done, total=total)
     async def compute():
         try:
-            result = await run_in_threadpool(adapter.explain_pair, prepared, first, second, progress)
+            async with asyncio.timeout(900):
+                result = await worker.compute(csv, first, second, progress)
             result["input_sha256"] = fingerprint[0]
             result["artifact_manifest_sha256"] = app.state.manifest_digest
             result.pop("sha256", None)
             result["sha256"] = hashlib.sha256(json.dumps(result, sort_keys=True,
                                             separators=(",", ":")).encode()).hexdigest()
             job.update(status="complete", result=result, completed=result["model_calls"], total=result["model_calls"])
+        except TimeoutError:
+            await asyncio.to_thread(worker.close)
+            job.update(status="failed", error="The model explanation exceeded its time limit")
+        except ValueError:
+            job.update(status="failed", error="Invalid model observation or host pair")
         except Exception:
+            # Discard model caches after a failed calculation or broken IPC.
+            await asyncio.to_thread(worker.close)
             job.update(status="failed", error="The model explanation could not be calculated")
         finally:
-            app.state.lock.release()
+            worker.busy = False
     task = asyncio.create_task(compute())
     app.state.explanation_tasks.add(task)
     task.add_done_callback(app.state.explanation_tasks.discard)
@@ -162,7 +171,7 @@ async def ready():
 async def predict(request: Request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         return JSONResponse({"error": "Expected JSON object"}, status_code=415)
-    # Дожидаемся освобождения общего encoder, в том числе после SHAP.
+    # Serialize predict calls only; SHAP owns a separate model in a spawned process.
     async with app.state.lock:
         body = bytearray()
         async for chunk in request.stream():

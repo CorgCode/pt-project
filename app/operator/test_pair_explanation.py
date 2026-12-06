@@ -39,6 +39,23 @@ class ContractEncoder:
                 "ranking": [{"id": "b", "cosine": .4}, {"id": "c", "cosine": .1}]}
 
 
+class ContractWorker:
+    busy = False
+
+    async def compute(self, csv, first, second, progress):
+        encoder = model_app.state.adapter
+        prepared = encoder.preprocess(csv)
+        return encoder.explain_pair(prepared, first, second, progress)
+
+    def close(self):
+        pass
+
+
+def install_contract_encoder():
+    model_app.state.adapter = ContractEncoder()
+    model_app.state.explanation_worker = ContractWorker()
+
+
 def wait_result(client, route):
     for _ in range(100):
         response = client.get(route)
@@ -48,13 +65,13 @@ def wait_result(client, route):
     pytest.fail("explanation did not finish")
 
 
-def test_async_service_runs_once_caches_and_releases_model_lock(monkeypatch):
+def test_async_service_caches_without_taking_predict_lock(monkeypatch):
     monkeypatch.delenv("PT_MODEL_MANIFEST_SHA256", raising=False)
     monkeypatch.delenv("PT_MODEL_ADAPTER", raising=False)
     monkeypatch.setenv("PT_MODEL_VERSION", "traffic-profile-v1")
     with TestClient(model_app) as client:
         assert client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"}).status_code == 501
-        model_app.state.adapter = ContractEncoder()
+        install_contract_encoder()
         assert client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "a"}).status_code == 422
         first = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
         assert first.status_code == 202
@@ -83,7 +100,7 @@ def test_gateway_auth_origin_owner_and_verified_model_result(tmp_path, monkeypat
         accounts.add(name, "example test passphrase")
     gateway = create_app(tmp_path, ORIGIN, "http://model/v1/predict", engine=migrated)
     with TestClient(model_app) as model, TestClient(gateway, base_url=ORIGIN) as one, TestClient(gateway, base_url=ORIGIN) as two:
-        model_app.state.adapter = ContractEncoder()
+        install_contract_encoder()
         def upstream(request, timeout):
             path = urlsplit(request.full_url).path
             response = model.post(path, content=request.data, headers={"Content-Type": "application/json"}) if request.data else model.get(path)
@@ -127,12 +144,15 @@ def test_preprocessing_failure_does_not_block_subsequent_predictions(monkeypatch
             raise RuntimeError("encoder preparation failed")
         monkeypatch.setattr(adapter, "preprocess", fail)
         model_app.state.adapter = adapter
-        with pytest.raises(RuntimeError, match="preparation failed"):
-            client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
+        model_app.state.explanation_worker = ContractWorker()
+        started = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
+        result = wait_result(client, "/v1/explanations/" + started.json()["id"]).json()
+        assert result["status"] == "failed"
+        assert not model_app.state.explanation_worker.busy
         assert not model_app.state.lock.locked()
         model_app.state.adapter = original
         assert client.post("/v1/predict", json={"csv": CSV}).status_code == 200
-        model_app.state.adapter = ContractEncoder()
+        install_contract_encoder()
         started = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"})
         route = "/v1/explanations/" + started.json()["id"]
         assert wait_result(client, route).json()["status"] == "complete"
