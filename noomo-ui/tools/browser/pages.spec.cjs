@@ -167,3 +167,36 @@ test.describe('native WebGL scene', () => {
     }
   });
 });
+
+test('home links remain usable when WebGL context creation fails', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      return /webgl/.test(type) ? null : original.call(this, type, ...args);
+    };
+  });
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  const fallback = page.locator('main.pt-scene-error');
+  await expect(fallback.getByRole('status')).toContainText('WebGL недоступен');
+  await expect(fallback.getByRole('link', { name: 'Посмотреть модель' })).toBeVisible();
+  await fallback.getByRole('link', { name: 'Открыть демо' }).click();
+  await expect(page).toHaveURL(/\/demo\/$/);
+  await expect(page.locator('#neighbor-network .clear-node').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('home links to the model with JavaScript disabled', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto('/');
+    const link = page.getByRole('link', { name: 'Посмотреть модель' });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/\/model\/$/);
+    await expect(page.locator('#results h2')).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});

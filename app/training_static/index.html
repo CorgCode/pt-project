@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Обучение модели · PT Project</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="shell nav">
+      <span class="brand"><i aria-hidden="true">PT</i> PT Project</span>
+      <nav aria-label="Разделы"><a href="#training">Обучение</a><a href="#models">Кандидаты</a><a href="#data">Данные</a></nav>
+      <span id="connection"><i></i> Подключение</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="heading">
+      <div><p class="eyebrow">LANL / NetFlow</p><h1>Обучение модели</h1><p>Предобучение на днях 02–16, разработка на 70–89 и закрытый тест на дне 90.</p></div>
+      <a class="quiet" href="#journal">Открыть журнал <span aria-hidden="true">↓</span></a>
+    </section>
+
+    <section class="overview" aria-label="Текущее состояние">
+      <article class="card hero">
+        <p class="eyebrow">Состояние прогона</p><h2 id="phase">Подключение</h2>
+        <p id="phase-detail">Читаем состояние эксперимента.</p>
+        <div id="flow" aria-label="Этапы"><span>История</span><span>Данные</span><span>Кандидаты</span><span>День 90</span></div>
+      </article>
+      <article class="card stat"><p class="eyebrow">Лучший dev Score</p><p class="number" id="best-score">—</p><p id="best-name">Оценка на днях 87–89</p></article>
+      <article class="card stat final"><p class="eyebrow">Тест · день 90</p><p class="number" id="final-score">—</p><p id="final-note">Цель ≥ 85</p></article>
+    </section>
+
+    <section class="workspace">
+      <article class="card chart-card" id="training">
+        <div class="section-head"><div><h2>Ход обучения</h2><p id="chart-note">По эпохам</p></div>
+        <label for="metric"><span class="sr-only">Метрика обучения</span><select id="metric"><option value="loss">Общий loss</option><option value="partner">Новые собеседники</option><option value="identity">Узнаваемость</option><option value="link">Связи</option><option value="donor">Выбор соседей</option></select></label></div>
+        <div id="chart-box"><canvas id="chart" role="img" aria-label="График функции потерь по эпохам"></canvas><p id="chart-empty">График появится после первой эпохи.</p></div>
+      </article>
+      <article class="card data-card" id="data">
+        <div class="section-head"><div><h2>Архивы NetFlow</h2><p id="data-note">Проверяем наличие данных</p></div><strong id="archive-count">—</strong></div>
+        <div id="days" aria-label="Дни датасета"></div>
+        <p id="download-note"></p>
+        <div class="keys"><span><i class="ready"></i>Готово</span><span><i class="downloading"></i>Загрузка</span><span><i></i>Ожидает</span></div>
+      </article>
+    </section>
+
+    <article class="card local models" id="ready" hidden>
+      <div class="section-head"><div><h2>Подбор на новых скачанных днях</h2><p id="ready-split"></p></div>
+        <strong id="ready-score" aria-label="Лучший Score на новом окне">—</strong>
+      </div>
+      <p id="ready-phase" role="status"></p>
+      <div class="score-breakdown" id="ready-results"></div>
+    </article>
+
+    <article class="card local models" id="local" hidden>
+      <div class="section-head"><div><h2>Подбор на готовых данных</h2><p>Обучение на днях 03–13 · Score на днях 14–16</p></div>
+        <strong id="local-score" aria-label="Лучший локальный Score">—</strong>
+      </div>
+      <p id="local-phase" role="status"></p>
+      <p id="direct-forecast" hidden></p>
+      <div class="score-breakdown" id="hybrid-mrr" hidden></div>
+      <div id="sweep-progress" hidden><p id="sweep-note"></p><progress id="sweep-meter" aria-label="Проверено кандидатов"></progress></div>
+      <div class="table-wrap"><table><thead><tr><th>Кандидат</th><th>Эпохи</th><th>День 14</th><th>День 15</th><th>День 16</th><th>MRR новых контактов</th><th>Score</th></tr></thead><tbody id="local-results"></tbody></table></div>
+    </article>
+
+    <article class="card models" id="models">
+      <div class="section-head"><div><h2>Кандидаты</h2><p>Сравнение по среднему Score на днях 87–89.</p></div>
+        <button type="button" id="accept" hidden>Зафиксировать лидера</button>
+      </div>
+      <p id="decision-message" role="status"></p>
+      <div class="table-wrap"><table><thead><tr><th>Кандидат</th><th>Дни 02–16</th><th>Эпохи</th><th>Dev Score</th><th>Состояние</th></tr></thead><tbody id="results"></tbody></table></div>
+      <div class="score-breakdown" id="scores" aria-live="polite"></div>
+    </article>
+
+    <details class="card journal" id="journal" open>
+      <summary>Журнал прогона</summary>
+      <pre id="logs">Ожидание данных</pre>
+    </details>
+  </main>
+</body>
+</html>

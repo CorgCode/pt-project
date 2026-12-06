@@ -1,4 +1,5 @@
 import json
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,9 @@ from pipeline import fixtures
 from pipeline.prepare import prepare
 from pipeline.reference import build_reference
 from pipeline.windows import PipelineConfig
+
+# MD-TGR test fixtures import PyTorch, which is an optional dependency.
+collect_ignore = ["methods/mdtgr"] if find_spec("torch") is None else []
 
 CONFIG = PipelineConfig(windows={"train": (0, 21600), "validation": (21600, 32400),
                                  "test": (32400, 43200)})
