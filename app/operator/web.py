@@ -203,7 +203,9 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
         if engine is not None and saved.get("inferenceId"):
             saved["inference"] = embedding_result(engine, account, saved["inferenceId"])
             if saved["inference"] is None:
-                return error(409, "Сохранённые эмбеддинги недоступны или повреждены. Повторите расчёт для исходного CSV.")
+                # Keep the source and analyst's work accessible without trusting bad vectors.
+                saved.pop("inferenceId")
+                saved["inferenceWarning"] = "Сохранённые эмбеддинги недоступны или повреждены. Открыт исходный CSV; эмбеддинги можно пересчитать в этом наборе."
         return saved
 
     @app.post("/api/workspaces", status_code=201)

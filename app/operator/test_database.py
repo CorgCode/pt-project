@@ -107,7 +107,9 @@ def test_real_embeddings_persist_and_survive_model_switch(tmp_path, migrated, mo
     from hostquery.store import dataset_from_csv
 
     csv = "src,dst,bytes,packets,proto,dst_port\na,b,800,10,tcp,443\na,c,200,2,udp,53\nb,c,900,5,tcp,80\n"
-    payload = {"csv": csv, "name": "Observed traffic"}
+    payload = {"csv": csv, "name": "Observed traffic", "notes": {"a": "Investigate contact"},
+               "settings": {"groupCount": 2}, "baseline": csv,
+               "annotations": {"a": {"label": "Analyst label", "status": "review", "tags": ["check"], "watch": True}}}
     expected = dataset_from_csv(csv)
     accounts = DatabaseAccounts(migrated)
     for name in ("one", "two"):
@@ -159,7 +161,30 @@ def test_real_embeddings_persist_and_survive_model_switch(tmp_path, migrated, mo
         from app.operator.resources import jobs
         with migrated.begin() as db:
             db.execute(update(jobs).where(jobs.c.id == result["jobId"]).values(result_sha256="0" * 64))
-        assert client.get(workspace).status_code == 409
+        recovered = client.get(workspace)
+        assert recovered.status_code == 200
+        source = recovered.json()
+        assert source["inference"] is None and "inferenceId" not in source
+        assert source["inferenceWarning"]
+        for field in ("csv", "notes", "settings", "baseline"):
+            assert source[field] == payload[field]
+        source["notes"]["a"] = "Updated after recovery"
+        assert client.put(workspace, json=source, headers=headers).status_code == 200
+        assert "inferenceId" not in client.get(workspace).json()
+        assert client.put(workspace, json={**source, "inferenceId": result["jobId"]}, headers=headers).status_code == 400
+        with TestClient(model_app) as model:
+            recalculated = client.post(route, json={"csv": source["csv"]}, headers=headers)
+        assert recalculated.status_code == 200
+        source["inferenceId"] = recalculated.json()["jobId"]
+        updated = client.put(workspace, json=source, headers=headers)
+        assert updated.status_code == 200 and updated.json()["id"] == stored.json()["id"]
+        final = client.get(workspace).json()
+        assert final["inference"]["dataset"] == recalculated.json()["dataset"]
+        assert final["notes"] == source["notes"]
+        for field in ("csv", "annotations", "settings", "baseline"):
+            assert final[field] == source[field]
+        assert "inferenceWarning" not in final
+        assert len(client.get("/api/workspaces").json()) == 1
 
 
 def test_embedding_integrity_detects_modified_coordinates_and_norms(migrated):

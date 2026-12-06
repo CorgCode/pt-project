@@ -32,4 +32,47 @@ test('uploaded traffic is embedded, visualized and restored from PostgreSQL', as
   expect((await openResponse.json()).inference.dataset).toEqual(prediction.dataset);
   await expect(page.locator('#embedding-model')).toContainText('traffic-profile-v1');
   await expect(page.locator('#network')).toContainText('beta');
+  const workspace = await (await page.request.get('/api/workspaces/' + id)).json();
+  workspace.notes = {alpha: 'Keep this analyst note'};
+  expect((await page.request.put('/api/workspaces/' + id, {
+    data: workspace, headers: {Origin: new URL(page.url()).origin},
+  })).status()).toBe(200);
+  // Corrupt only this disposable PostgreSQL job, not the source workspace.
+  require('node:child_process').execFileSync('python3', ['-c', `
+import os, sys
+from sqlalchemy import create_engine, text
+engine = create_engine(os.environ['PT_TEST_DATABASE_URL'])
+with engine.begin() as db:
+    db.execute(text('UPDATE jobs SET result_sha256 = :bad WHERE id = :job'),
+               {'bad': '0' * 64, 'job': sys.argv[1]})
+engine.dispose()
+`, prediction.jobId]);
+  await page.reload();
+  await expect(page.locator('#status')).toContainText('повреждены');
+  await expect(page.locator('#embedding-model')).toBeHidden();
+  await expect(page.locator('#operator-note')).toHaveValue('Keep this analyst note');
+  await expect(page.locator('#network')).toContainText('beta');
+  await page.getByText('Действия с набором', {exact: true}).click();
+  const recalculate = page.getByRole('button', {name: 'Пересчитать эмбеддинги'});
+  await page.route('**/api/inference/embeddings', route => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({error: 'Model unavailable'}),
+  }));
+  await recalculate.click();
+  await expect(page.locator('#status')).toContainText('Не удалось пересчитать');
+  await expect(page.locator('#operator-note')).toHaveValue('Keep this analyst note');
+  await page.unroute('**/api/inference/embeddings');
+  await page.getByText('Действия с набором', {exact: true}).click();
+  const replaced = page.waitForResponse(r => r.url().endsWith('/api/workspaces/' + id) && r.request().method() === 'PUT');
+  await recalculate.click();
+  expect((await replaced).status()).toBe(200);
+  await expect(page.locator('#status')).toContainText('в том же наборе');
+  await page.reload();
+  await expect(page.locator('#embedding-model')).toContainText('traffic-profile-v1');
+  await expect(page.locator('#operator-note')).toHaveValue('Keep this analyst note');
+  const restored = await (await page.request.get('/api/workspaces/' + id)).json();
+  expect(restored.csv).toBe(csv);
+  expect(restored.inferenceId).not.toBe(prediction.jobId);
+  expect(restored.inference.dataset).toEqual(prediction.dataset);
+  expect((await (await page.request.get('/api/workspaces')).json()).map(row => row.id)).toEqual([id]);
+
 });

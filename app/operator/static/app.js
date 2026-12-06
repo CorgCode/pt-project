@@ -127,7 +127,8 @@
   return {...raw,model:result.provenance,raw,stats:{...raw.stats,dimensions:result.stats.dimensions},
     dataset:raw.dataset.map(host=>{const {v,norm}=vectors.get(host.id);return {...host,v,norm};})};
  }
- function install(next,data,id=null){const {inference,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+ function install(next,data,id=null){const {inference,inferenceWarning,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+  $('recalculate-embeddings').hidden=next.kind!=='flows'||!id||isGuest()||document.body.dataset.mlEnabled!=='true';
   const modelLabel=$('embedding-model');
   if(modelLabel){modelLabel.hidden=!state.model;modelLabel.textContent=state.model?`Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`:'';}
   payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;groups=math.group(state.dataset,Number($('group-count').value));projection=math.project(state.dataset);selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
@@ -248,7 +249,25 @@
  }else root.append(element('p',`Сходство двух состояний ${change.similarity.toFixed(3)}. Группа: ${change.beforeGroup+1} → ${change.afterGroup+1}. Готовые векторы не позволяют показать исходные объёмы и контакты.`,'small'));}
  async function savedList(){const rows=await api('/api/workspaces');$('saved-workspaces').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.title=row.name;button.setAttribute('aria-pressed',String(row.id===workspaceId));button.addEventListener('click',()=>openSaved(row.id));return button;}));if(!rows.length)$('saved-workspaces').append(element('p','Сохранённые наборы появятся здесь.','small'));renderWorkspaceDialog(rows);return rows;}
  function renderWorkspaceDialog(rows){$('workspace-dialog-list').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.addEventListener('click',()=>{$('workspaces-dialog').close();openSaved(row.id);});return button;}));if(!rows.length)$('workspace-dialog-list').append(element('p','Пока нет сохранённых наборов. Загрузите CSV и нажмите «Сохранить».','small'));}
- async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
+ async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();if(data.inferenceWarning)status(data.inferenceWarning,true);}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
+ async function recalculateEmbeddings(){
+  const button=$('recalculate-embeddings');
+  if(button.disabled||!workspaceId||isGuest())return;
+  button.disabled=true;
+  const id=workspaceId,original=payload,currentIntent=intent;
+  status('Пересчитываем эмбеддинги…');
+  try{
+   const result=await api('/api/inference/embeddings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:original.csv})});
+   if(intent!==currentIntent||payload!==original||workspaceId!==id)return;
+   const chosen=selected.id,compared=comparator?.id;
+   install(math.parseCSV(original.csv),{...original,inferenceId:result.jobId,inference:result},id);
+   select(chosen);if(compared){comparator=state.dataset.find(host=>host.id===compared);renderCase();}
+   dirty();
+   if(await save())status('Эмбеддинги пересчитаны. CSV и заметки сохранены в том же наборе.');
+  }catch(error){if(intent===currentIntent&&workspaceId===id)status('Не удалось пересчитать эмбеддинги: '+error.message+' Исходный набор остаётся открытым.',true);}
+  finally{button.disabled=false;}
+ }
+ $('recalculate-embeddings').addEventListener('click',recalculateEmbeddings);
  async function save(){if(isGuest()){openAccount(true);return false;}if(saving){status('Подождите завершения сохранения.');return false;}saving=true;const currentRevision=revision,oldId=workspaceId,originalPayload=payload,data=JSON.parse(JSON.stringify({...payload,name:$('workspace-name').value}));$('save-state').textContent='Сохраняем…';$('save-workspace').disabled=true;$('save-note').disabled=true;try{const result=await api('/api/workspaces'+(oldId?'/'+oldId:''),{method:oldId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(payload===originalPayload&&workspaceId===oldId){workspaceId=result.id;$('save-state').textContent=revision===currentRevision?'Сохранено на компьютере':'Есть несохранённые изменения';}await savedList();return true;}catch(error){$('save-state').textContent='Есть несохранённые изменения';status('Не удалось сохранить: '+error.message,true);if(isGuest())openAccount(true);return false;}finally{saving=false;$('save-workspace').disabled=false;$('save-note').disabled=false;}}
  async function preserve(){if(isGuest()&&$('save-state').textContent.includes('несохранённые'))return window.confirm('Перейти к другому набору без сохранения текущих изменений?');while($('save-state').textContent.includes('несохранённые'))if(!(await save()))return false;return true;}
  async function importFile(file,baseline=false){if(!file)return;const currentIntent=baseline?intent:++intent,request=baseline?++baselineRequest:++importRequest;try{if(file.size>3*1024*1024)throw Error('Поддерживается CSV до 3 МБ.');const csv=await file.text();if(request!==(baseline?baselineRequest:importRequest)||currentIntent!==intent)return;const data=math.parseCSV(csv);if(baseline){math.compareWindows(data,state.raw||state,Number($('group-count').value));payload.baseline=csv;$('baseline-name').textContent=file.name;dirty();renderChanges();status('Первое окно загружено. Можно сравнивать изменения.');}else{if(!(await preserve()))return;if(currentIntent!==intent)return;
