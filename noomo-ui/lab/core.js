@@ -100,11 +100,16 @@ function parseCSV(text) {
     pi = columns.indexOf("packets"),
     porti = columns.indexOf("dst_port"),
     proti = columns.indexOf("proto");
-  const map = new Map(),links=new Map();
+  const map = new Map(),links=new Map(),services=new Map();
+  const serviceColumns = [["ports", porti], ["protocols", proti]].filter(([, i]) => i >= 0);
+  const observedServices = () => Object.fromEntries(serviceColumns.map(([key]) => [key, new Set()]));
   const get = (id) => {
     if (!id) throw Error("src и dst не должны быть пустыми.");
     if (!map.has(id))
-      map.set(id, { id, v: new Array(20).fill(0), peers: new Set() });
+      map.set(id, {
+        id, v: new Array(20).fill(0), peers: new Set(),
+        traffic: {outgoing:observedServices(), incoming:observedServices()},
+      });
     if (map.size > 500) throw Error("В примере поддерживается до 500 хостов.");
     return map.get(id);
   };
@@ -129,8 +134,21 @@ function parseCSV(text) {
     b.v[5] += packets;
     a.peers.add(b.id);
     b.peers.add(a.id);
+    for (const [key, i] of serviceColumns) {
+      if (!row[i]) continue;
+      const value = key === "protocols" ? row[i].toUpperCase() : row[i];
+      a.traffic.outgoing[key].add(value);
+      b.traffic.incoming[key].add(value);
+    }
     const service =
       (proti >= 0 ? row[proti] : "") + ":" + (porti >= 0 ? row[porti] : "");
+    const protocol = proti >= 0 ? row[proti].toUpperCase() : "";
+    const port = porti >= 0 ? row[porti] : "";
+    if (port) {
+      const key = JSON.stringify([b.id, protocol, port]);
+      if (!services.has(key)) services.set(key, {hostId:b.id, protocol, port, flows:0});
+      services.get(key).flows++;
+    }
     let hash = 0;
     for (const ch of service) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     a.v[8 + (hash % 6)]++;
@@ -143,10 +161,16 @@ function parseCSV(text) {
   if(!Number.isFinite(totalBytes)||[...map.values()].some(h=>h.v.some(x=>!Number.isFinite(x))))throw Error("Суммарные объёмы слишком велики для расчёта.");
   const dataset = [...map.values()].map((h) => {
     const activity={outgoing:h.v[0],incoming:h.v[1],sentBytes:h.v[2],receivedBytes:h.v[3],contacts:h.peers.size};
+    for (const [direction, offset] of [["outgoing", 0], ["incoming", 1]]) {
+      const observed = h.traffic[direction];
+      observed.flows = h.v[offset];
+      if (bi >= 0) observed.bytes = h.v[2 + offset];
+      if (pi >= 0) observed.packets = h.v[4 + offset];
+    }
     h.v[6] = h.peers.size;
     h.v[7] = h.v[0] + h.v[1];
     h.v = h.v.map(Math.log1p);
-    return { id: h.id, v: h.v,logValues:[...h.v],activity };
+    return { id: h.id, v: h.v,logValues:[...h.v],activity,traffic:h.traffic };
   });
   if (dataset.length < 2) throw Error("Для сравнения нужны хотя бы два хоста.");
   const scales = dataset[0].v.map((_, i) =>
@@ -166,7 +190,28 @@ function parseCSV(text) {
     },
     kind: "flows",
     connections:[...links.values()],
+    services:[...services.values()],
   };
+}
+function trafficComparisonRows(a, b) {
+  if (!a.traffic || !b.traffic) return [];
+  const format = new Intl.NumberFormat("ru-RU");
+  return [["outgoing", "Исходящие"], ["incoming", "Входящие"]].map(([direction, label]) => {
+    const first = a.traffic[direction], second = b.traffic[direction];
+    const parts = [];
+    for (const [key, unit] of [["flows", "записей"], ["bytes", "байт"], ["packets", "пакетов"]]) {
+      if (first[key] !== undefined && second[key] !== undefined)
+        parts.push(`${format.format(first[key])} / ${format.format(second[key])} ${unit}`);
+    }
+    for (const [key, name] of [["ports", "общие порты назначения"], ["protocols", "общие протоколы"]]) {
+      if (!first[key]?.size || !second[key]?.size) continue;
+      const shared = [...first[key]].filter(value => second[key].has(value)).sort();
+      const values = shared.slice(0,12).join(", ");
+      const more = shared.length > 12 ? ` и ещё ${shared.length-12}` : "";
+      parts.push(`${name} — ${values || "нет"}${more}`);
+    }
+    return `${label}: ${parts.join(" · ")}.`;
+  });
 }
 function project(dataset) {
   const n = dataset.length,
@@ -203,12 +248,20 @@ function project(dataset) {
   }));
 }
 
-const cosine=(a,b)=>Math.max(-1,Math.min(1,a.v.reduce((sum,x,i)=>sum+x*b.v[i],0)/(a.norm*b.norm)));
-function group(dataset,k=3){
- const rows=dataset.map(h=>h.v.map(x=>x/h.norm));k=Math.min(k,rows.length);
+const unit = host => host.v.map(value => value / host.norm);
+const dot = (a,b) => a.reduce((sum,value,i)=>sum+value*b[i],0);
+const clampCosine = score => Math.max(-1,Math.min(1,score));
+const cosine = (a,b) => clampCosine(a.v.reduce((sum,value,i)=>
+  sum+(value/a.norm)*(b.v[i]/b.norm),0));
+function fitGroups(dataset,k=3){
+ const order = dataset.map((_, index) => index).sort((a,b) => {
+  const x = dataset[a].id, y = dataset[b].id;
+  return x < y ? -1 : x > y ? 1 : 0;
+ });
+ const rows=order.map(index=>unit(dataset[index]));k=Math.min(k,rows.length);
  const centers=[rows[0].slice()];
  while(centers.length<k){
-  let best=-1,index=0;
+  let best=-Infinity,index=0;
   rows.forEach((v,i)=>{const dist=1-Math.max(...centers.map(c=>v.reduce((s,x,j)=>s+x*c[j],0)));if(dist>best){best=dist;index=i;}});
   centers.push(rows[index].slice());
  }
@@ -222,7 +275,49 @@ function group(dataset,k=3){
   }
   if(!changed&&iteration>0)break;
  }
- return labels;
+ const inputLabels = new Array(rows.length);
+ order.forEach((index, sortedIndex) => { inputLabels[index] = labels[sortedIndex]; });
+ return {labels:inputLabels, centers};
+}
+function group(dataset,k=3){ return fitGroups(dataset,k).labels; }
+function groupProfiles(data, labels) {
+  const membersByGroup = new Map();
+  const groupByHost = new Map();
+  for (const [i, host] of data.dataset.entries()) {
+    const label = labels[i];
+    if (!membersByGroup.has(label)) membersByGroup.set(label, []);
+    membersByGroup.get(label).push(host);
+    groupByHost.set(host.id, label);
+  }
+  const servicesByGroup = new Map();
+  for (const {hostId, protocol, port, flows} of data.services || []) {
+    const label = groupByHost.get(hostId);
+    if (!servicesByGroup.has(label)) servicesByGroup.set(label, new Map());
+    const services = servicesByGroup.get(label);
+    const key = JSON.stringify([protocol, port]);
+    if (!services.has(key)) services.set(key, {protocol, port, hosts:0, flows:0});
+    const service = services.get(key);
+    service.hosts++;
+    service.flows += flows;
+  }
+  return [...membersByGroup].sort(([a],[b]) => a-b).map(([label, hosts]) => {
+    const rows = hosts.map(unit);
+    // Mean pairwise cosine from the sum of the unit vectors, without comparing every pair.
+    const sum = rows[0].map((_, i) => rows.reduce((total,row) => total + row[i],0));
+    const size = hosts.length;
+    const squaredNorm = dot(sum,sum);
+    const cohesion = size > 1 ? clampCosine((squaredNorm-size)/(size*(size-1))) : null;
+    const norm = Math.sqrt(squaredNorm);
+    const center = norm > 1e-12 ? sum.map(value => value/norm) : null;
+    const members = hosts.map((host,i) => ({
+      id: host.id,
+      similarity: center ? clampCosine(dot(rows[i],center)) : null,
+    })).sort((a,b) => (b.similarity ?? 0)-(a.similarity ?? 0) || a.id.localeCompare(b.id));
+    const services = [...(servicesByGroup.get(label)?.values() || [])]
+      .sort((a,b) => b.hosts-a.hosts || b.flows-a.flows || a.port.localeCompare(b.port)
+        || a.protocol.localeCompare(b.protocol));
+    return {label, size, cohesion, members, services};
+  });
 }
 function compareWindows(before,after,k=3){
  if(before.kind!==after.kind)throw Error('Оба окна должны иметь один формат: записи трафика или готовые векторы.');
@@ -230,17 +325,33 @@ function compareWindows(before,after,k=3){
  const flow=before.kind==='flows',all=[...before.dataset,...after.dataset];
  const scales=flow?Array.from({length:before.stats.dimensions},(_,i)=>Math.max(1,...all.map(h=>h.logValues[i]))):null;
  const prepare=data=>data.dataset.map(h=>{const v=flow?h.logValues.map((x,i)=>x/scales[i]):h.v.slice();return {...h,v,norm:Math.hypot(...v)};});
- const old=prepare(before),fresh=prepare(after),labels=group(old,k),centers=[];
- for(const label of [...new Set(labels)]){
-  const sum=new Array(old[0].v.length).fill(0);old.forEach((h,i)=>{if(labels[i]===label)h.v.forEach((x,j)=>sum[j]+=x/h.norm);});const norm=Math.hypot(...sum);centers.push({label,v:sum.map(x=>norm?x/norm:0)});
+ const old=prepare(before),fresh=prepare(after);
+ const {labels, centers}=fitGroups(old,k);
+ const present=[...new Set(labels)].sort((a,b)=>a-b);
+ function assignment(host){
+  const vector=unit(host);
+  let best=-Infinity,result=present[0];
+  for(const label of present){
+   const score=dot(vector,centers[label]);
+   if(score>best){best=score;result=label;}
+  }
+  return result;
  }
- const assignment=h=>{let best=-Infinity,result=centers[0].label;for(const center of centers){const score=h.v.reduce((s,x,i)=>s+x/h.norm*center.v[i],0);if(score>best){best=score;result=center.label;}}return result;};
- const contacts=(data,id)=>new Set((data.connections||[]).filter(l=>l.src===id||l.dst===id).map(l=>l.src===id?l.dst:l.src).filter(other=>other!==id));
+ function contactIndex(data){
+  const index=new Map(data.dataset.map(host=>[host.id,new Set()]));
+  for(const {src,dst} of data.connections||[]){
+   if(src===dst)continue;
+   index.get(src).add(dst);
+   index.get(dst).add(src);
+  }
+  return index;
+ }
+ const oldContacts=contactIndex(before),newContacts=contactIndex(after);
  const beforeMap=new Map(old.map((h,i)=>[h.id,{host:h,group:labels[i]}]));
- const changes=fresh.filter(h=>beforeMap.has(h.id)).map(h=>{const prior=beforeMap.get(h.id),a=contacts(before,h.id),b=contacts(after,h.id);return {id:h.id,before:prior.host,after:h,similarity:cosine(prior.host,h),beforeGroup:prior.group,afterGroup:assignment(h),added:[...b].filter(id=>!a.has(id)),removed:[...a].filter(id=>!b.has(id)),beforeContacts:[...a],afterContacts:[...b]};}).sort((a,b)=>a.similarity-b.similarity||a.id.localeCompare(b.id));
+ const changes=fresh.filter(h=>beforeMap.has(h.id)).map(h=>{const prior=beforeMap.get(h.id),a=oldContacts.get(h.id),b=newContacts.get(h.id);return {id:h.id,before:prior.host,after:h,similarity:cosine(prior.host,h),beforeGroup:prior.group,afterGroup:assignment(h),added:[...b].filter(id=>!a.has(id)),removed:[...a].filter(id=>!b.has(id)),beforeContacts:[...a],afterContacts:[...b]};}).sort((a,b)=>a.similarity-b.similarity||a.id.localeCompare(b.id));
  if(!changes.length)throw Error('В окнах нет общих ID устройств. Для сравнения нужны те же устройства.');
  const oldIds=new Set(old.map(h=>h.id)),newIds=new Set(fresh.map(h=>h.id));
  return {changes,newHosts:[...newIds].filter(id=>!oldIds.has(id)),missingHosts:[...oldIds].filter(id=>!newIds.has(id)),kind:before.kind};
 }
-window.PTLab={parseCSV,project,cosine,group,compareWindows};
+window.PTLab={parseCSV,project,unit,cosine,group,groupProfiles,compareWindows,trafficComparisonRows};
 })();

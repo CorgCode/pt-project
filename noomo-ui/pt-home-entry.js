@@ -2,23 +2,38 @@ const notice = document.querySelector('.pt-scene-error');
 
 function showError(message) {
   if (!notice.isConnected) document.body.append(notice);
-  notice.querySelector('p').textContent = message;
+  notice.querySelector('#pt-scene-error-message').textContent = message;
   notice.hidden = false;
   document.documentElement.classList.add('pt-scene-failed');
 }
 
-const timeout = setTimeout(() => {
-  showError('Загрузка заняла слишком много времени. Обновите страницу и попробуйте снова.');
-}, 45000);
+function supportsWebGL() {
+  const canvas = document.createElement('canvas');
+  try {
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
 
-window.__ptSceneReady = () => {
-  clearTimeout(timeout);
-  document.documentElement.classList.remove('pt-scene-failed');
-  notice.hidden = true;
-  document.body.classList.add('pt-scene-ready');
-};
+if (supportsWebGL()) {
+  const timeout = setTimeout(() => {
+    showError('3D-сцена загружается слишком долго. Можно продолжить без неё.');
+  }, 45000);
 
-import('/_nuxt/iNjJ8EkR.js?pt-build=native-20261118-3').catch(() => {
-  clearTimeout(timeout);
-  showError('Проверьте, доступен ли WebGL в браузере, и обновите страницу.');
-});
+  window.__ptSceneReady = () => {
+    clearTimeout(timeout);
+    document.documentElement.classList.remove('pt-scene-failed');
+    notice.hidden = true;
+    document.body.classList.add('pt-scene-ready');
+  };
+
+  import('/_nuxt/iNjJ8EkR.js?pt-build=native-20261118-3').catch(() => {
+    clearTimeout(timeout);
+    showError('3D-сцена не загрузилась. Можно продолжить без неё.');
+  });
+} else {
+  showError('WebGL недоступен в этом браузере.');
+}

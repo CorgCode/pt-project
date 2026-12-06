@@ -64,20 +64,26 @@ class MDTGR(nn.Module):
 
     def __init__(self, n_hosts: int, n_partners: int, n_services: int, behavior_width: int, *,
                  dim: int = 128, code_dim: int = 64, bag_dim: int = 64, service_dim: int = 32,
-                 hidden: int = 192, dropout: float = 0.1):
+                 hidden: int = 192, dropout: float = 0.1, architecture: str = "gcn"):
         super().__init__()
+        if architecture not in {"gcn", "mlp", "gated_graph"}:
+            raise ValueError(f"Unknown MD-TGR architecture {architecture}")
         self.config = {"n_hosts": n_hosts, "n_partners": n_partners, "n_services": n_services,
                        "behavior_width": behavior_width, "dim": dim, "code_dim": code_dim,
                        "bag_dim": bag_dim, "service_dim": service_dim, "hidden": hidden,
-                       "dropout": dropout}
+                       "dropout": dropout, "architecture": architecture}
+        self.architecture = architecture
         self.bag_out = Bag(n_partners, bag_dim, dropout=dropout)
         self.bag_in = Bag(n_partners, bag_dim, dropout=dropout)
         self.bag_service = Bag(n_services, service_dim, dropout=dropout)
         self.input_lin = nn.Sequential(
             nn.Linear(behavior_width + 2 * bag_dim + service_dim, hidden),
             nn.GELU(), nn.Dropout(dropout))
-        self.graph1 = GraphLayer(hidden, dropout=dropout)
-        self.graph2 = GraphLayer(hidden, dropout=dropout)
+        if architecture != "mlp":
+            self.graph1 = GraphLayer(hidden, dropout=dropout)
+            self.graph2 = GraphLayer(hidden, dropout=dropout)
+        if architecture == "gated_graph":
+            self.graph_gate = nn.Linear(2 * hidden, hidden)
         self.head = nn.Sequential(
             nn.Linear(hidden, hidden), nn.GELU(), nn.Dropout(dropout), nn.Linear(hidden, dim))
         self.code = nn.Embedding(n_hosts, code_dim)
@@ -93,9 +99,14 @@ class MDTGR(nn.Module):
             self.bag_in(tensors.in_indices, tensors.in_offsets, tensors.in_weights),
             self.bag_service(tensors.svc_indices, tensors.svc_offsets, tensors.svc_weights),
         ], dim=1)
-        h = self.graph2(self.graph1(self.input_lin(x), tensors.edge_src, tensors.edge_dst,
-                                    tensors.edge_weight), tensors.edge_src, tensors.edge_dst,
-                        tensors.edge_weight)
+        local = self.input_lin(x)
+        h = local
+        if self.architecture != "mlp":
+            graph = (tensors.edge_src, tensors.edge_dst, tensors.edge_weight)
+            h = self.graph2(self.graph1(local, *graph), *graph)
+        if self.architecture == "gated_graph":
+            gate = torch.sigmoid(self.graph_gate(torch.cat([local, h], dim=1)))
+            h = torch.lerp(local, h, gate)
         window = F.normalize(self.head(h), dim=1)
         code = F.normalize(self.code.weight, dim=1)
         return window, code

@@ -55,10 +55,13 @@ html,body{overflow-x:clip;}
 .index-page-body.pt-scene-started .done,
 .index-page-body.pt-scene-started .done * { pointer-events: none !important; }
 html.pt-scene-failed, html.pt-scene-failed body { overflow: auto !important; height: auto !important; }
-.pt-scene-failed body > :not(.pt-scene-error):not(.pt-home-lab):not(script) { display: none !important; }
+.pt-scene-failed body > :not(.pt-scene-error):not(script),
+body:has(> noscript .pt-no-script) > :not(noscript) { display: none !important; }
+html:has(.pt-no-script), body:has(> noscript .pt-no-script) { overflow: auto !important; height: auto !important; }
 .pt-scene-error { max-width: 720px; padding: 70px 24px; margin: auto; color: var(--pt-color-ink); font: 400 16px/1.6 var(--pt-font-interface); }
 .pt-scene-error h1 { font: 400 clamp(28px, 5vw, 54px) var(--pt-font-editorial); }
-.pt-scene-error a { color: inherit; }
+.pt-scene-error nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 24px; }
+.pt-scene-error a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 @media (max-width: 600px) {
   .pt-end-actions { width: max-content; max-width: calc(100% - 24px); }
   .pt-end-actions a { white-space: normal; text-align: center; }

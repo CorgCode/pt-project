@@ -14,6 +14,7 @@ import hashlib
 import json
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -74,7 +75,7 @@ def _write_chunk(path: Path, df: pd.DataFrame, first: bool) -> None:
 
 def prepare(inputs: list[Path], config: PipelineConfig, out_dir: Path, *, chunksize: int = 500_000,
             strict: bool = True, data_kind: str | None = None, source_note: str | None = None,
-            overwrite: bool = False) -> dict:
+            overwrite: bool = False, on_input: Callable[[Path], None] | None = None) -> dict:
     inputs = [Path(p) for p in inputs]
     if not inputs:
         raise PipelineError("нет входных файлов")
@@ -94,12 +95,20 @@ def prepare(inputs: list[Path], config: PipelineConfig, out_dir: Path, *, chunks
     bad: Counter = Counter()
     totals = Counter()
     for path in inputs:
+        if on_input is not None:
+            on_input(path)
         for flows in read_canonical(path, chunksize, strict, bad):
             totals["valid_rows"] += len(flows)
+            if flows.empty:
+                continue
             time, dur = flows["ts"].to_numpy(), flows["duration"].to_numpy()
+            t_min, t_max = time.min(), time.max()
             assigned = np.zeros(len(flows), dtype=bool)
             for w in names:
-                inside = (time >= config.windows[w][0]) & (time < config.windows[w][1])
+                start, end = config.windows[w]
+                if t_max < start or t_min >= end:
+                    continue
+                inside = (time >= start) & (time < end)
                 keep = window_mask(time, dur, config.windows[w], config.drop_straddling)
                 totals[f"straddling_dropped_{w}"] += int((inside & ~keep).sum())
                 assigned |= inside

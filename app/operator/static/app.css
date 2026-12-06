@@ -311,3 +311,17 @@ body:has(#workspace-sidebar) {
 .incident-time, .incident-count { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .incident-time { font-weight: 600; }
 .incident-count { color: var(--muted); }
+
+#group-count-note:empty { display: none; }
+#group-list button[aria-pressed=true] { border-color: var(--accent); }
+#cluster-map circle.outside-group:not(.selected):not(:hover) { opacity: .24; }
+#group-profile { margin-bottom: 20px; }
+#group-profile h4 { margin: 14px 0 8px; }
+.group-services { padding: 0; list-style: none; }
+.group-services li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 8px 0; overflow-wrap: anywhere; }
+#group-members { margin-top: 8px; }
+#group-members button { white-space: normal; overflow-wrap: anywhere; }
+#group-members .small { display: block; margin-top: 3px; }
+
+.pair-traffic { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
+.pair-traffic li { margin-block: .45rem; }

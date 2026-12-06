@@ -1,6 +1,9 @@
 """Вкладки дашборда: каждая функция рисует один вид по прогону (app/results.py)."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -52,14 +55,14 @@ def _methods_for_chart(b: Bundle, names, key: str):
 def banner(b: Bundle) -> None:
     """Всегда пишем вид происхождения данных; ни один не бывает «проверенным»."""
     if b.kind == "synthetic_fixture":
-        st.warning(f"**{b.badge}.** Все числа ниже получены на сгенерированных данных в формате LANL NetFlow. "
+        st.warning(f"**{b.badge}.** Числа выбранного прогона получены на сгенерированных данных в формате LANL NetFlow. "
                    "Они показывают протокол и метрики; о LANL отсюда ничего не следует.",
                    icon="⚠️")
     elif b.kind == "lanl_declared":
         st.info(f"**{b.badge}.** Заявленный источник: *{b.source_note or '—'}*. Пайплайн не может проверить, откуда "
                 "файлы; выводы относятся только к этим файлам при указанном протоколе.", icon="ℹ️")
     else:
-        st.error(f"**{b.badge}.** Ничего здесь не выдаётся за результат на LANL. Чтобы пометить прогон как LANL, "
+        st.error(f"**{b.badge}.** Источник выбранного прогона неизвестен. Чтобы пометить прогон как LANL, "
                  "укажите источник (`--data-kind lanl --source-note ...`).", icon="🚫")
 
 
@@ -251,6 +254,68 @@ def neighborhoods(b: Bundle) -> None:
 
 
 # --------------------------------------------------------------------------------------- время
+def clustering(path: Path) -> None:
+    st.subheader("Кластеризация по поведению")
+    st.caption("Отдельный аудит выборок LANL 2017, дни 03–05. Эти результаты хранятся отдельно от выбранного прогона.")
+    try:
+        audit = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        st.warning("Отчёт кластеризации недоступен.")
+        return
+
+    windows = audit["windows"]
+    row_limit = f"{audit['row_limit_per_window']:,}".replace(",", " ")
+    st.write(f"По {row_limit} первых записей каждого дня. "
+             "День 03 задаёт профили и шкалу, день 04 проверяет устойчивость, "
+             "день 05 служит эталоном наблюдавшихся сервисов.")
+    counts = sorted({item["groups"] for item in audit["results"]})
+    count = st.radio("Число групп", counts, key="cluster_count", horizontal=True)
+    records = [record for record in audit["results"] if record["groups"] == count]
+    names = {
+        "behavioral": "Поведенческий",
+        "behavioral_without_ports": "Без блока портов",
+        "random": "Случайный контроль",
+    }
+    methods = [names.get(record["method"], record["method"]) for record in records]
+    metrics = {
+        "Основной сервис": [record["services"]["1"] for record in records],
+        "Три сервиса": [record["services"]["3"] for record in records],
+        "Устойчивость между днями": [record["temporal"] for record in records],
+    }
+    values = {label: [entry["adjusted_rand"] for entry in entries] for label, entries in metrics.items()}
+    fig = go.Figure()
+    for (label, scores), color in zip(values.items(), ("#4469a8", "#007d75", "#6e4fa2"), strict=True):
+        fig.add_bar(
+            x=scores, y=methods, name=label, orientation="h", marker_color=color,
+            customdata=[entry["shared_hosts"] for entry in metrics[label]],
+            hovertemplate="ARI %{x:.4f}<br>Общих хостов %{customdata}<extra>%{fullData.name}</extra>",
+        )
+    lower = min([-0.05, *(score for series in values.values() for score in series if score is not None)])
+    fig.update_xaxes(title_text="Согласие разбиений (ARI)", range=[lower, 1], zeroline=True)
+    fig.update_yaxes(autorange="reversed", automargin=True)
+    st.plotly_chart(_style(fig, 350), width="stretch")
+    st.caption("ARI учитывает случайные совпадения. Значения около нуля соответствуют случайному согласию, "
+               "а 1 означает совпадение разбиений. Аудит не входит в общий Score.")
+    coverage = pd.DataFrame({
+        "Профиль": methods,
+        "Размеры групп": [", ".join(str(size) for size in record["group_sizes"]) for record in records],
+        "По сервисам": [entry["shared_hosts"] for entry in metrics["Основной сервис"]],
+        "Между днями": [entry["shared_hosts"] for entry in metrics["Устойчивость между днями"]],
+    })
+    with st.expander("Значения ARI, размеры групп и покрытие"):
+        scores = _text_table(pd.DataFrame(values, index=methods), "{:.4f}")
+        st.dataframe(scores, width="stretch", height=_rows(scores))
+        st.dataframe(coverage, hide_index=True, width="stretch", height=_rows(coverage))
+        st.table(pd.DataFrame([
+            {"Окно": label, "Первое значение Time": windows[key]["first_timestamp"],
+             "Последнее значение Time": windows[key]["last_timestamp"]}
+            for key, label in (("first", "День 03"), ("later", "День 04"), ("service_reference", "День 05"))
+        ]))
+    st.download_button("Скачать отчёт JSON", data=path.read_bytes(), file_name=path.name,
+                       mime="application/json")
+    st.markdown("[Методика и воспроизведение](https://github.com/CorgCode/pt-project/blob/main/experiments/lanl/README.md#кластеризация-на-выборках-дней-0305)")
+
+
 def temporal(b: Bundle) -> None:
     st.markdown("##### Validation против test")
     keys = [k for g in METRIC_GROUPS.values() for k, _ in g]

@@ -30,6 +30,14 @@ def test_fit_is_deterministic_and_covers_every_host(demo):
     assert all(np.isfinite([item["x"], item["y"]]).all() for item in first["projection"])
 
 
+def test_reordering_input_rows_preserves_host_labels_and_centers():
+    data = make([[1, 0], [1, 1], [0, 1], [-1, 0]], ["gate", "db", "web", "app"])
+    reverse = make(data.vectors[::-1], data.ids[::-1])
+    first, second = groups.fit(data, 2), groups.fit(reverse, 2)
+    assert first["labels"] == second["labels"][::-1]
+    assert first["centers"] == second["centers"]
+
+
 def test_k_is_clamped_and_single_group_is_all_zero():
     data = make([[1, 0], [0, 1], [-1, 0]])
     result = groups.fit(data, 10)
