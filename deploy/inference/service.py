@@ -22,6 +22,8 @@ from deploy.inference.adapter import (
 from hostquery.schema import SCHEMA, envelope
 from deploy.inference.explanation_worker import ExplanationWorker
 
+SHAP_TIMEOUT_SECONDS = 900
+
 MAX_BODY = 8 * 1024 * 1024
 
 
@@ -129,7 +131,7 @@ async def start_explanation(request: Request):
         job.update(completed=done, total=total)
     async def compute():
         try:
-            async with asyncio.timeout(900):
+            async with asyncio.timeout(SHAP_TIMEOUT_SECONDS):
                 result = await worker.compute(csv, first, second, progress, grouping=grouping)
             result["input_sha256"] = fingerprint[0]
             result["artifact_manifest_sha256"] = app.state.manifest_digest

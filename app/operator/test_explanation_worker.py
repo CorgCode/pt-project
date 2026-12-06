@@ -129,3 +129,34 @@ def test_worker_recovers_after_invalid_input_and_process_exit(worker_configurati
                 (worker_configuration / 'release').touch()
                 assert (await wait(await start(), completed=True))['status'] == 'complete'
     asyncio.run(scenario())
+
+
+def test_timed_out_shap_worker_is_stopped_and_can_restart(worker_configuration, monkeypatch):
+    from deploy.inference import service
+    monkeypatch.setattr(service, 'SHAP_TIMEOUT_SECONDS', .1)
+
+    async def scenario():
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://model') as client:
+                async def start_and_wait():
+                    started = await client.post('/v1/explanations', json={'csv': CSV, 'a': 'a', 'b': 'b'})
+                    assert started.status_code == 202
+                    route = '/v1/explanations/' + started.json()['id']
+                    for _ in range(500):
+                        status = (await client.get(route)).json()
+                        if status['status'] != 'running':
+                            return status
+                        await asyncio.sleep(.02)
+                    pytest.fail('SHAP time limit did not release the worker')
+
+                failed = await start_and_wait()
+                assert failed['status'] == 'failed' and 'time limit' in failed['error']
+                assert app.state.explanation_worker.process is None
+                assert not app.state.explanation_worker.busy
+                assert not app.state.lock.locked()
+                prediction = await asyncio.wait_for(client.post('/v1/predict', json={'csv': CSV}), timeout=2)
+                assert prediction.status_code == 200
+                monkeypatch.setattr(service, 'SHAP_TIMEOUT_SECONDS', 900)
+                (worker_configuration / 'release').touch()
+                assert (await start_and_wait())['status'] == 'complete'
+    asyncio.run(scenario())
