@@ -31,7 +31,7 @@ function adapt() {
     ["pointerdown","pointermove","pointerup","mousedown","mouseup","touchstart","touchend"].forEach(type=>panel.addEventListener(type,event=>event.stopPropagation()));
   });
   const footer = document.querySelector(".home-footer");
-  if (footer) {
+  if (footer && !footer.classList.contains("pt-landing-footer")) {
     const heading = footer.querySelector("h4");
     if (heading && heading.textContent !== "Поймите свою сеть") heading.textContent = "Поймите свою сеть";
     const copy = footer.querySelector(".copy");
