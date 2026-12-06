@@ -26,12 +26,12 @@
     pair = null,
     currentModel = null,
     generation = 0,
-    mode = "pair_distance",
+    mode = "nearest_margin",
     protocolMeasure = "flows";
   const find = (selector) => root.querySelector(selector);
   const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
   const calculate = find("#calculate-model-pair"), status = find(".pair-status");
-  const body = find(".pair-result"), title = find(".pair-title"), provenance = find(".pair-provenance");
+  const body = find(".pair-result"), title = find(".pair-title");
   const facts = find(".pair-facts"), select = find(".pair-measure select");
   const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
@@ -40,6 +40,7 @@
   function message(text, error = false) {
     status.textContent = text;
     status.dataset.error = String(error);
+    status.hidden = !text;
   }
   function fact(label, value) {
     const item = el("div");
@@ -120,6 +121,7 @@
       ...report.traffic.b.slice(0, 4).map((row) => row[protocolMeasure]),
     );
     for (let i = 0; i < 4; i++) {
+      if (!report.traffic.a[i].flows && !report.traffic.b[i].flows) continue;
       const a = report.traffic.a[i],
         b = report.traffic.b[i],
         row = el("div", undefined, "pair-protocol-row");
@@ -175,13 +177,19 @@
         throw Error("Вклады не складываются в результат модели.");
     }
   }
+  function occupiedGroups(data) {
+    return data.outputs.pair_cosine.contributions.filter(row =>
+      data.traffic.a[row.key].flows > 0 || data.traffic.reference[row.key].flows > 0);
+  }
   function render(data) {
     verify(data);
     verifyDistance(data);
     report = data;
     body.hidden = false;
     title.textContent = `${data.a} → ${data.b}`;
-    provenance.textContent = `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств в сравнении${data.data_window ? " · LANL, день " + data.data_window.day + " · срез из " + number(data.data_window.flows, 0) + " потоков" : ""}`;
+
+    const groups = occupiedGroups(data);
+    find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп. «Исходящий» — записи от устройства, «входящий» — записи к нему. Каждая запись относится к одной группе.`;
     const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
       margin = data.outputs.nearest_margin.value;
     facts.replaceChildren(
@@ -198,7 +206,7 @@
     detailContent.replaceChildren(
       el(
         "p",
-        `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} Восемь групп трафика выбранного устройства заменялись фоновыми с повторным запуском encoder. Остальной трафик, список устройств и окно фиксированы.`,
+        `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} ${groups.length} непустых групп трафика выбранного устройства заменялись фоновыми с повторным запуском модели. Остальной трафик, список устройств и окно фиксированы.`,
       ),
       el(
         "p",
@@ -210,14 +218,17 @@
     const table = el("table"),
       head = el("thead"),
       header = el("tr");
-    for (const text of ["Группа", "Вклад в расстояние", "Вклад в выбор соседа"])
+    for (const text of ["Группа", "Записей устройства", "В среднем в фоне", "Вклад в расстояние", "Вклад в выбор соседа"])
       header.append(el("th", text));
     head.append(header);
     const tbody = el("tbody");
-    data.outputs.pair_cosine.contributions.forEach((row, i) => {
+    groups.forEach(row => {
+      const i = row.key;
       const tr = el("tr");
       tr.append(
         el("th", row.label),
+        el("td", number(data.traffic.a[i].flows, 0)),
+        el("td", number(data.traffic.reference[i].flows, 1)),
         el("td", signed(-row.value)),
         el("td", signed(data.outputs.nearest_margin.contributions[i].value)),
       );
@@ -225,6 +236,8 @@
     });
     table.append(head, tbody);
     detailContent.append(table);
+    detailContent.append(el("p", "Группы выбраны по входам модели: направление, собеседник, протокол, порт назначения и число записей обмена. Размеры групп не выравниваются: малое число записей не означает малое влияние. Пустые группы исключены из таблицы; нулевой вклад непустой группы сохраняется."));
+    detailContent.append(el("p", `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств${data.data_window ? " · LANL, день " + data.data_window.day : ""}`));
     detailContent.append(
       el(
         "p",
@@ -262,9 +275,7 @@
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);
       render(data);
-      message(
-        "LANL, день 90. Выберите, что объяснить: сходство пары или выбор ближайшего соседа.",
-      );
+      message("");
       if (scroll) root.scrollIntoView({
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"

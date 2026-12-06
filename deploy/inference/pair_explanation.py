@@ -138,6 +138,15 @@ class PairGame:
         return np.array(output)
 
 
+    def predict_active(self, masks):
+        masks = np.asarray(masks)
+        if masks.ndim != 2 or masks.shape[1] != len(self.active) or not np.isin(masks, [0, 1]).all():
+            raise ValueError("Expected binary switches for the nonempty channels")
+        full = np.zeros((len(masks), 8))
+        full[:, self.active] = masks
+        return self.predict(full)
+
+
 def explain_pair(adapter, prepared, first, second, *, reference=None, progress=None):
     import shap
     refs = [reference] if reference is not None else reference_hosts(prepared[0], prepared[1], first, second)
@@ -157,26 +166,33 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
     if progress:
         progress(calls, total)
     for game in games:
-        explainer = shap.ExactExplainer(game.predict, np.zeros((1, 8)), feature_names=LABELS)
-        estimates.append(explainer(np.ones((1, 8)), max_evals=256))
+        size = len(game.active)
+        explainer = shap.ExactExplainer(game.predict_active, np.zeros((1, size)),
+                                        feature_names=[LABELS[index] for index in game.active])
+        estimate = explainer(np.ones((1, size)), max_evals=2 ** size)
+        # Preserve stable channel IDs in the API; excluded dummy players have zero contribution.
+        expanded = np.zeros((8, 3))
+        expanded[game.active] = np.asarray(estimate.values)[0]
+        estimates.append((expanded, np.asarray(estimate.base_values)[0]))
     # Shapley linearity: averaging exact per-reference games explains the
     # expected model output over this empirical background sample.
     game = games[0]
-    values = np.mean([np.asarray(item.values)[0] for item in estimates], axis=0)
-    baseline = np.mean([np.asarray(item.base_values)[0] for item in estimates], axis=0)
+    values = np.mean([item[0] for item in estimates], axis=0)
+    baseline = np.mean([item[1] for item in estimates], axis=0)
     actual = game.cache[game.full_key]
     residual = actual - baseline - values.sum(axis=0)
     if not np.allclose(residual, 0, atol=1e-8, rtol=0):
         raise ValueError("SHAP additivity check failed")
     rank = next(index + 1 for index, row in enumerate(game.ranking) if row["id"] == second)
+    active = sorted({index for game in games for index in game.active})
     payload = {"schema": "pair-shap/1", "method": "exact_group_shap", "explainer": "shap.ExactExplainer",
                "explainer_version": shap.__version__, "background_size": len(refs), "background_hosts": refs, "model": dict(adapter.metadata),
                "a": first, "b": second, "reference": game.reference, "runner": game.runner,
                "rank": rank, "ranking": game.ranking, "population": list(game.hosts),
                "embeddings": game.original_rows,
                "background_policy": "equal-weight observed median-profile reference devices, same window; only A's traffic replaced",
-               "masking": "eight complete direction/protocol traffic channels; other traffic, hosts and window fixed",
-               "model_calls": calls, "group_count": 8,
+               "masking": "nonempty complete direction/protocol traffic channels; other traffic, hosts and window fixed",
+               "model_calls": calls, "group_count": 8, "active_group_count": len(active), "active_group_keys": active,
                "outputs": {name: {"base_value": float(baseline[index]), "value": float(actual[index]),
                                   "additivity_error": float(residual[index]),
                                   "contributions": [{"key": group, "label": label, "value": float(values[group, index])}

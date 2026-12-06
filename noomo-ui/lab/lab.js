@@ -13,17 +13,16 @@
  let state=null,comparator=null,fileRequest=0,view=null,fullView=null,dragged=false;
  const charts={};let networkMode='similar',directoryLimit=20;
  function element(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
- function status(text,error=false){$('lab-status').textContent=text;$('lab-status').dataset.error=String(error);}
+ function status(text,error=false){$('lab-status').textContent=text;$('lab-status').dataset.error=String(error);$('lab-status').hidden=!text;}
  function preset(value){document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===value)));}
  function options(select,hosts,selected){select.replaceChildren(...hosts.map(h=>{const o=element('option',h.id);o.value=h.id;return o;}));select.value=selected;}
  function refreshLayout(){window.ScrollTrigger?.refresh();}
- function install(data,label,description){
+ function install(data,label){
   const k=Math.min(Number($('group-count').value),data.dataset.length);
   $('group-count').value=String(k);
   for(const option of $('group-count').options)option.disabled=Number(option.value)>data.dataset.length;
   state={...data,groups:math.group(data.dataset,k),label};
-  $('dataset-description').textContent=description;
-  $('lab-mode').textContent=data.kind==='flows'?'20 простых признаков':'Готовые числовые профили';
+  $('lab-mode').textContent=data.kind==='flows'?'Учебные характеристики':'';
   options($('lab-host'),state.dataset,state.dataset[0].id);
   $('lab-summary').replaceChildren(...[[state.dataset.length,'устройств'],[data.stats.dimensions,data.kind==='flows'?'сетевых признаков':'координат эмбеддинга'],...(data.stats.flows?[[data.stats.flows,'сетевых записей']]:[])].map(([value,label])=>{const d=element('div');d.append(element('strong',String(value)),element('small',label));return d;}));
   fullView=window.innerWidth<600?{minX:0,maxX:360,minY:0,maxY:790}:{minX:0,maxX:1000,minY:0,maxY:600};view={...fullView};
@@ -33,7 +32,7 @@
   syncGroupFilter();
   $('host-search').value='';directoryLimit=20;
   comparator=null;select(state.dataset[0].id);
-  status(`${label} · ${state.dataset.length} устройств. Выберите устройство на карте или в списке.`);
+  status('');
   refreshLayout();
  }
  function select(id){
@@ -92,7 +91,7 @@
   const a=state.selected,b=state.dataset.find(h=>h.id===comparator);if(!b)return;
   $('lab-features-chart').closest('figure').hidden=!!state.model||state.kind!=='flows';
   $('compare-title').closest('section').classList.toggle('model-based',!!state.model);
-  $('compare-title').textContent=state.model?'3. Почему модель выбрала этого соседа?':'3. Проверьте, что у них общего.';
+  $('compare-title').textContent=state.model?'3. Почему модель выбрала именно этого соседа?':'3. Проверьте, что у них общего.';
   window.PTPairExplanation?.selection(a.id,b.id,state.model);
   const flow=state.kind==='flows';
   const visible=flow?a.v.slice(0,8).map((value,i)=>({i,a:value,b:b.v[i]})):[];
@@ -170,7 +169,7 @@
   if(!file)return;const request=++fileRequest;
   if(file.size>3*1024*1024){status('Файл слишком большой. Поддерживается CSV до 3 МБ.',true);return;}
   status('Читаем CSV и проверяем значения…');
-  try{const text=await file.text();if(request!==fileRequest)return;const data=math.parseCSV(text);window.PTPairExplanation?.setCSV(data.kind==='flows'?text:null);install(data,file.name,data.kind==='flows'?'Ваш трафик · простые признаки построены в браузере.':'Ваши готовые профили · поиск по всем координатам.');preset('uploaded');}
+  try{const text=await file.text();if(request!==fileRequest)return;const data=math.parseCSV(text);window.PTPairExplanation?.setCSV(data.kind==='flows'?text:null);install(data,file.name);preset('uploaded');}
   catch(error){if(request===fileRequest)status('Не удалось прочитать файл: '+error.message,true);}
  }
  function exportReport(){
@@ -222,9 +221,9 @@
  $('compare-host').addEventListener('change',()=>{comparator=$('compare-host').value;drawComparison();});
  $('show-groups').addEventListener('change',drawMap);
  $('group-count').addEventListener('change',()=>{state.groups=math.group(state.dataset,Number($('group-count').value));syncGroupFilter();select(state.selected.id);});
- document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;if(b.dataset.preset==='model'){window.PTPairExplanation?.loadExample();return;}preset(b.dataset.preset);window.PTPairExplanation?.setCSV(null);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
+ document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;if(b.dataset.preset==='model'){window.PTPairExplanation?.loadExample();return;}preset(b.dataset.preset);window.PTPairExplanation?.setCSV(null);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили');}));
  if(window.Chart){Chart.defaults.font.family=token('--model-font');Chart.defaults.color=colors.muted;}
- install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');
+ install(math.parseCSV(sample),'Учебный трафик');
  if(!window.Chart)status('Графики не загрузились. Поиск, группы и сравнение значений доступны ниже.',true);
  document.querySelectorAll('details').forEach(details=>details.addEventListener('toggle',()=>window.ScrollTrigger?.refresh()));
  let mobile=window.innerWidth<600;
@@ -233,13 +232,13 @@
  window.PTResearch={
   installModelVectors(result){
    const selected=state.selected?.id;
-   install({dataset:result.dataset,kind:'vectors',stats:result.stats},'Эмбеддинги модели',result.provenance.method+' · поиск по всем координатам модели.');
+   install({dataset:result.dataset,kind:'vectors',stats:result.stats},'Эмбеддинги модели');
    state.model=result.provenance;
    select(state.dataset.some(host=>host.id===selected)?selected:state.dataset[0].id);
   },
   installModelCase(result){
    preset('model');
-   install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},'LANL · модельный разбор',result.model.method+' · реальные эмбеддинги наблюдаемого среза.');
+   install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},'Сохранённый пример');
    state.model=result.model;comparator=result.b;select(result.a);
   }
  };

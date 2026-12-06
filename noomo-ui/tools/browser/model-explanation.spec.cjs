@@ -12,7 +12,15 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   // The actual model example opens by default; no manual switch from synthetic data.
   await expect(page.locator('#lab-summary')).toContainText('координат эмбеддинга');
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
-  await expect(root).toContainText('multiday_codebook');
+  await expect(page.locator('#lab-status')).toBeHidden();
+  await expect(page.locator('#dataset-description, .pair-provenance')).toHaveCount(0);
+  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await expect(root.locator('.pair-protocol-row')).toHaveCount(2);
+  const downloadGap = await page.locator('#download-sample').evaluate(node =>
+    node.getBoundingClientRect().top - document.querySelector('#lab-summary').getBoundingClientRect().bottom);
+  expect(downloadGap).toBeGreaterThanOrEqual(24);
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,0025/);
+  await root.getByLabel('Величина для SHAP-объяснения').selectOption('pair_distance');
   await expect(root).toContainText('1 из 117');
   await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,5847/);
   await expect(root).toContainText('265');
@@ -86,4 +94,24 @@ for (const width of [375, 1440]) test(`concise lab keeps navigation and comparis
   await expect(page.locator('#changes h2')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   expect(errors).toEqual([]);
+});
+
+test('occupied groups remain in the composition table even when SHAP is zero', async ({ page }) => {
+  const data = structuredClone(real);
+  for (const output of Object.values(data.outputs)) {
+    const group = output.contributions.find(row => row.key === 6);
+    output.contributions[0].value += group.value;
+    group.value = 0;
+  }
+  await page.route('**/model/assets/leader-day90-pair.json', route => route.fulfill({ json: data }));
+  await page.goto('/demo/');
+  const root = page.locator('#model-attribution');
+  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await root.locator('.pair-method summary').click();
+  await expect(root.locator('tbody tr')).toHaveCount(5);
+  const row = root.getByRole('row', { name: /Входящий ICMP/ });
+  await expect(row.locator('td').nth(0)).toHaveText('2');
+  await expect(row.locator('td').nth(2)).toHaveText('0');
+  await expect(row.locator('td').nth(3)).toHaveText('0');
+  await expect(root.getByRole('row', { name: /Исходящий ICMP/ })).toHaveCount(0);
 });

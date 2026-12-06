@@ -101,3 +101,30 @@ def test_background_sample_averages_reference_games_and_distance(prepared):
     assert [x["value"] for x in distance["contributions"]] == pytest.approx([-x["value"] for x in cosine["contributions"]])
     assert result["traffic"]["reference"][0]["flows"] == pytest.approx(
         np.mean([item["traffic"]["reference"][0]["flows"] for item in singles]))
+
+
+def test_exact_explainer_only_receives_occupied_channels(prepared, monkeypatch):
+    import shap
+    sizes = []
+    exact = shap.ExactExplainer
+
+    def record(model, background, **kwargs):
+        sizes.append(background.shape[1])
+        return exact(model, background, **kwargs)
+
+    monkeypatch.setattr(shap, 'ExactExplainer', record)
+    result = explain_pair(TrafficEncoder(), prepared, 'a', 'b', reference='c')
+    assert sizes == [3]
+    assert result['active_group_keys'] == [0, 1, 5]
+    assert result['active_group_count'] == 3
+    assert result['group_count'] == 8
+    assert result['model_calls'] == 2 ** 3
+    # Stable wire keys do not turn the excluded empty channels into SHAP players.
+    assert [row['key'] for row in result['outputs']['pair_cosine']['contributions']] == list(range(8))
+
+
+def test_channels_cover_incident_rows_once_including_other_protocols_and_self_flows():
+    flows = pd.DataFrame({'src': ['a'] * 4 + ['b'] * 4 + ['a', 'b'],
+                          'dst': ['b'] * 4 + ['a'] * 4 + ['a', 'c'],
+                          'proto': ['TCP', '17', '1', 'GRE'] * 2 + ['58', 'TCP']})
+    assert channels(flows, 'a').tolist() == list(range(8)) + [2, -1]
