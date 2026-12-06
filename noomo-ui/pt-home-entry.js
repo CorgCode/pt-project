@@ -30,7 +30,7 @@ if (supportsWebGL()) {
     document.body.classList.add('pt-scene-ready');
   };
 
-  import('/_nuxt/iNjJ8EkR.js?pt-build=native-20261118-3').catch(() => {
+  import('/_nuxt/iNjJ8EkR.js?pt-build=native-20261206-scroll2').catch(() => {
     clearTimeout(timeout);
     showError('3D-сцена не загрузилась. Можно продолжить без неё.');
   });

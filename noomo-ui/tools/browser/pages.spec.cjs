@@ -109,47 +109,69 @@ test('mobile chart labels fit inside their SVG view boxes', async ({ page }) => 
 });
 
 test.describe('native WebGL scene', () => {
-  test('a click starts the scene and all six chapters reach the lab link', async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 1100, height: 730 });
-    await page.goto('/');
-    const start = page.getByRole('button', { name: 'Начать исследование сети' });
-    await expect(start).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByRole('link', { name: 'Без 3D' })).toHaveCount(0);
-    await start.click();
-    const enter = page.getByRole('button', { name: 'К сценам' });
-    await expect(enter).toBeVisible({ timeout: 20_000 });
-    await enter.click();
-    await expect(enter).toHaveCount(0);
-    const active = page.locator('.pt-product-copy:not([hidden])');
-    const chapters = [
-      [2000, 'Понять, что происходит в сети'],
-      [4000, 'Поведение видно по связям'],
-      [6000, 'От одного устройства — к похожим'],
-      [8000, 'Контекст для оператора SOC'],
-      [10000, 'Попробуйте на своих данных'],
-      [11650, 'Откройте рабочее место'],
-    ];
-    for (const [y, title] of chapters) {
-      // A scene transition briefly locks scroll. Retry until its scroll controller releases the page.
+  for (const [width, height] of [[320, 568], [1440, 900], [3440, 1440]]) {
+    test(`scene captions and footer links work at ${width}px`, async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      const errors = watchErrors(page);
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      const start = page.getByRole('button', { name: 'Начать исследование сети' });
+      await expect(start).toBeVisible({ timeout: 45_000 });
+      await expect(page.getByRole('link', { name: 'Без 3D' })).toHaveCount(0);
+      await start.click();
+      const enter = page.getByRole('button', { name: 'К сценам' });
+      await expect(enter).toBeVisible({ timeout: 20_000 });
+      await enter.click();
+      await expect(enter).toHaveCount(0);
+      const active = page.locator('.pt-product-copy:not([hidden])');
+      const chapters = [
+        [0, 'Понять, что происходит в сети'],
+        [1, 'Поведение видно по связям'],
+        [2, 'От одного устройства — к похожим'],
+        [3, 'Контекст для оператора SOC'],
+        [4, 'Попробуйте на своих данных'],
+      ];
+      for (const [index, title] of chapters) {
+        const y = (2 + (index + .4) * 4) / 25 * (10500 - height);
+        // A scene transition briefly locks scroll. Retry until its scroll controller releases the page.
+        await expect(async () => {
+          await page.evaluate(y => window.scrollTo(0, y), y);
+          await expect(active).toContainText(title, { timeout: 2500 });
+        }).toPass({ timeout: 12_000 });
+        await expect(active).toHaveCount(1);
+        const bounds = await active.boundingBox();
+        expect(bounds.y).toBeGreaterThanOrEqual(60);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
+        expect(await active.locator('p').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await page.evaluate(() => window.scrollTo(0, 11650));
+      await expect(active).toHaveCount(0);
+      await page.evaluate(() => window.__ptGoChapter('demo'));
+      await expect(page.locator('body')).toHaveClass(/pt-footer-visible/);
+      await expect(page.locator('.pt-home-lab')).toBeHidden();
+      const footer = page.locator('.pt-landing-footer');
+      const lab = footer.getByRole('link', { name: 'Начать', exact: true });
+      await expect(lab).toBeInViewport();
+      await expect(footer.getByRole('link', { name: 'Как это работает?' })).toHaveAttribute('href', '/model/');
+      await expect(footer.getByRole('heading')).toHaveText('Откройте рабочее пространство');
+      expect(await footer.evaluate(node => getComputedStyle(node).position)).toBe('relative');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(await footer.locator('h2').evaluate(node => getComputedStyle(node).fontFamily)).toContain('PTSceneDisplay');
+      await lab.focus();
+      await expect(lab).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath('scene-final.png') });
       await expect(async () => {
-        await page.evaluate(y => window.scrollTo(0, y), y);
-        await expect(active).toContainText(title, { timeout: 2500 });
+        await page.evaluate(() => window.scrollTo(0, 3.6 / 25 * (10500 - innerHeight)));
+        await expect(active).toContainText(chapters[0][1], { timeout: 2500 });
       }).toPass({ timeout: 12_000 });
-      await expect(active).toHaveCount(1);
-    }
-    const lab = page.locator('.pt-end-actions a[href="/lab/"]');
-    await expect(lab).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('scene-final.png') });
-    await page.evaluate(() => window.scrollTo(0, 2000));
-    await expect(lab).toBeHidden();
-    await expect(active).toContainText(chapters[0][1]);
-    await page.evaluate(() => window.scrollTo(0, 11650));
-    await lab.click();
-    await expect(page).toHaveURL(/\/lab\/login\/$/);
-    expect(errors).toEqual([]);
-  });
+      await expect(lab).not.toBeInViewport();
+      await expect(page.locator('body')).not.toHaveClass(/pt-footer-visible/);
+      await page.evaluate(() => window.__ptGoChapter('demo'));
+      await lab.click();
+      await expect(page).toHaveURL(/\/lab\/login\/$/);
+      expect(errors).toEqual([]);
+    });
+  }
   test('the start button responds to a touch tap', async ({ browser, baseURL }) => {
     test.setTimeout(70_000);
     const page = await browser.newPage({
