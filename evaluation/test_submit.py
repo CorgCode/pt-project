@@ -169,3 +169,81 @@ def test_builtin_vectors_stay_out_of_git_and_old_results_are_marked(board, monke
     submit.render()
     md = (board / "README.md").read_text(encoding="utf-8")
     assert "`behavioral`](" in md and "† — оценено прежней версией оценки" in md     # результат виден, но помечен
+
+
+def test_separate_board_keeps_repository_results_untouched(board, tmp_path, monkeypatch):
+    separate = tmp_path / "late-board"
+    shutil.copytree(board / "data", separate / "data")
+    original = submit.ROOT / "scoreboard/README.md"
+    before = original.read_bytes()
+    monkeypatch.setattr("sys.argv", ["evaluation.submit", "--board", str(separate), "--builtin", "random", "--jobs", "1"])
+    submit.main()
+    assert (separate / "results/random.json").is_file()
+    assert (separate / "scoreboard.csv").is_file()
+    assert not (board / "results").exists()
+    assert original.read_bytes() == before
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_declared_day90_cannot_be_missing_or_from_another_protocol(board, present):
+    ref = board / "data/reference"
+    path = ref / "test/manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["windows"]["test_day90"] = {"start": 7734600, "end": 7738200}
+    path.write_text(json.dumps(manifest))
+    if present:
+        later = ref / "test_day90"
+        later.mkdir()
+        (later / "manifest.json").write_text(json.dumps({"windows": {"test": {"start": 0, "end": 1}}}))
+    with pytest.raises((FileNotFoundError, ValueError), match="test_day90"):
+        submit.test_windows()
+
+
+def test_parallel_cli_uses_selected_board_and_keeps_default_results(board, monkeypatch):
+    import hashlib
+    submit.builtin(["random", "behavioral"])
+    default = submit.ROOT / "scoreboard"
+    def default_hashes():
+        paths = [default / "README.md", default / "scoreboard.csv", *(default / "results").glob("*.json")]
+        return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    before = default_hashes()
+    monkeypatch.setattr("sys.argv", ["evaluation.submit", "--board", str(board), "--all", "--jobs", "2", "--force"])
+    submit.main()
+    expected = hashlib.sha256((board / "data/reference/test/features.csv").read_bytes()).hexdigest()
+    for name in ("random", "behavioral"):
+        result = json.loads((board / "results" / (name + ".json")).read_text())
+        assert result["n_bootstrap"] == 0
+        assert result["reference_info"]["features_sha256"] == expected
+    assert default_hashes() == before
+
+
+@pytest.mark.parametrize("damage", ["missing", "windows", "pipeline_manifest_sha256", "cohort_sha256", "seed", "split"])
+def test_validation_from_another_run_is_rejected_before_fitting(board, monkeypatch, damage):
+    submit.builtin(["random"])
+    path = board / "data/reference/validation/manifest.json"
+    manifest = json.loads(path.read_text())
+    if damage == "missing":
+        path.unlink()
+    else:
+        manifest[damage] = {} if damage == "windows" else "another-run"
+        path.write_text(json.dumps(manifest))
+    def never_fit(*args, **kwargs):
+        pytest.fail("the evaluator must not fit on incompatible validation")
+    monkeypatch.setattr(submit, "run", never_fit)
+    with pytest.raises((FileNotFoundError, ValueError), match="validation"):
+        submit.score(board / "submissions/random")
+    assert not (board / "results/random.json").exists()
+
+
+def test_validation_manifest_changes_invalidate_cached_scores(board):
+    submit.builtin(["random"])
+    folder = board / "submissions/random"
+    submit.score(folder)
+    assert submit.is_fresh(folder)
+    previous_code = submit._code_sha256()
+    path = board / "data/reference/validation/manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["files_sha256"]["edges.csv"] = "changed-validation-edges"
+    path.write_text(json.dumps(manifest))
+    assert not submit.is_fresh(folder)
+    assert submit._code_sha256() != previous_code
