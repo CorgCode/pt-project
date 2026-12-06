@@ -21,12 +21,21 @@ def test_dashboard_renders_every_tab_for_the_demo_bundle(monkeypatch):
     at = AppTest.from_file("streamlit_app.py", default_timeout=120).run()
     assert not at.exception
     assert any("СИНТЕТИКА" in w.value and "не трафик LANL" in w.value for w in at.warning)   # пометка всегда есть
-    assert len(at.tabs) == 7 and [t.label for t in at.tabs][:3] == ["Обзор", "Таблица", "Прогноз связей"]
+    assert len(at.tabs) == 8 and [t.label for t in at.tabs][:3] == ["Обзор", "Таблица", "Прогноз связей"]
     # взаимодействие: переключить группу метрик и окно эталона
     at.selectbox(key="lb_group").select("Будущие связи").run()
     assert not at.exception
     at.radio(key="lb_target").set_value("validation").run()
     assert not at.exception
+    at.radio(key="cluster_count").set_value(6).run()
+    assert not at.exception
+    clusters = next(tab for tab in at.tabs if tab.label == "Кластеризация")
+    scores, coverage = (frame.value for frame in clusters.dataframe)
+    assert scores.loc["Поведенческий", "Основной сервис"] == "0.1785"
+    assert scores.loc["Без блока портов", "Устойчивость между днями"] == "0.4736"
+    assert coverage.loc[0, "Размеры групп"] == "4021, 3116, 1422, 1221, 1101, 686"
+    assert list(coverage["По сервисам"]) == [1737, 1737, 1737]
+    assert list(coverage["Между днями"]) == [9314, 9314, 9314]
 
 
 def test_dashboard_with_missing_bundle_shows_a_clear_error(monkeypatch, tmp_path):

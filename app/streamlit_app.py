@@ -55,8 +55,12 @@ if bundle is None:
     st.stop()
 
 views.banner(bundle)
-tabs = st.tabs(["Обзор", "Таблица", "Прогноз связей", "Соседи", "Во времени", "Аудит", "Происхождение"])
+tabs = st.tabs(["Обзор", "Таблица", "Прогноз связей", "Соседи", "Кластеризация", "Во времени",
+                "Аудит", "Происхождение"])
 for tab, fn in zip(tabs, (views.overview, views.leaderboard, views.links, views.neighborhoods,
-                          views.temporal, views.audit_view, views.provenance)):
+                          None, views.temporal, views.audit_view, views.provenance), strict=True):
     with tab:
-        fn(bundle)
+        if fn is None:
+            views.clustering(REPO / "results" / "cluster_audit_lanl_03_05.json")
+        else:
+            fn(bundle)
