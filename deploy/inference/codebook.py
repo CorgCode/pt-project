@@ -84,9 +84,9 @@ class Codebook:
         if [item["id"] for item in items] != prepared[1]:
             raise ValueError("Output hosts do not match input")
 
-    def explain_pair(self, prepared, first, second, progress=None):
+    def explain_pair(self, prepared, first, second, progress=None, grouping="protocol"):
         from .pair_explanation import explain_pair
-        return explain_pair(self, prepared, first, second, progress=progress)
+        return explain_pair(self, prepared, first, second, progress=progress, grouping=grouping)
 
 
 def load(artifacts, version):

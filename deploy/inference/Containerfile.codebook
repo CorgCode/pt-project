@@ -8,6 +8,10 @@ ENV MPLCONFIGDIR=/tmp/pt-mpl XDG_CACHE_HOME=/tmp/pt-cache NUMBA_CACHE_DIR=/tmp/p
 WORKDIR /srv/inference
 COPY deploy/inference/requirements.txt deploy/inference/requirements-codebook.txt ./
 RUN pip install --no-cache-dir -r requirements-codebook.txt
+# Keep security refreshes after the large dependency layer to reuse its cache.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libssl3t64 openssl openssl-provider-legacy \
+    && find /var/lib/apt/lists -type f -delete
 COPY deploy/inference/*.py deploy/inference/
 COPY hostquery/*.py hostquery/
 COPY pipeline/*.py pipeline/

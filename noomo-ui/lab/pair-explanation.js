@@ -26,25 +26,44 @@
     pair = null,
     currentModel = null,
     generation = 0,
-    mode = "pair_cosine",
+    mode = "nearest_margin",
     protocolMeasure = "flows";
   const find = (selector) => root.querySelector(selector);
   const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
   const calculate = find("#calculate-model-pair"), status = find(".pair-status");
-  const body = find(".pair-result"), title = find(".pair-title"), provenance = find(".pair-provenance");
+  const body = find(".pair-result"), title = find(".pair-title");
   const facts = find(".pair-facts"), select = find(".pair-measure select");
   const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
   const measure = find(".pair-protocols select");
+  const grouping = find(".pair-grouping select");
+  grouping.addEventListener("change", () => {
+    generation++; report = null; body.hidden = true;
+    message("Группировка изменена. Запросите новый SHAP выбранной пары.");
+  });
   measure.addEventListener("change", () => { protocolMeasure = measure.value; protocols(); });
   function message(text, error = false) {
     status.textContent = text;
     status.dataset.error = String(error);
+    status.hidden = !text;
   }
   function fact(label, value) {
     const item = el("div");
     item.append(el("span", label), el("strong", value));
     return item;
+  }
+  function distance(data) {
+    const cosine = data.outputs.pair_cosine;
+    return data.outputs.pair_distance || {
+      value: 1 - cosine.value,
+      base_value: 1 - cosine.base_value,
+      additivity_error: -cosine.additivity_error,
+      contributions: cosine.contributions.map(row => ({ ...row, value: -row.value })),
+    };
+  }
+  function effect(value) {
+    return mode === "pair_distance" ? (value < 0 ? "сближает" : "разводит")
+      : (value > 0 ? "за этого соседа" : "за альтернативу");
   }
   function waterfall(output) {
     const groups = output.contributions.filter(row => Math.abs(row.value) > 1e-10)
@@ -66,14 +85,14 @@
     const vertical = (value, top, bottom, cls) =>
       svg("line", { x1: x(value), x2: x(value), y1: top, y2: bottom, class: cls });
     chart.append(svg("title", {}, "Вклады групп трафика в результат настоящей модели"),
-      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)}`).join("; ")));
+      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)} — ${effect(row.value)}`).join("; ")));
     for (let i = 0; i < 5; i++) {
       const value = low - padding + (high - low + 2 * padding) * i / 4;
       chart.append(vertical(value, 30, height - 50, "pair-grid"),
         text(number(value, 3), x(value), height - 20, "pair-axis", "middle"));
     }
     chart.append(text("Группа сетевых характеристик", 14, 22),
-      text(mode === "pair_cosine" ? "Вклад в косинус" : "Вклад в преимущество перед другим соседом",
+      text(mode === "pair_distance" ? "Вклад в расстояние" : "Вклад в преимущество перед другим соседом",
         970, 22, "pair-axis", "end"));
     segments.forEach((row, index) => {
       const y = 46 + index * 59, left = Math.min(x(row.start), x(row.end));
@@ -82,7 +101,7 @@
       const tip = direction > 0 ? right : left, tail = direction > 0 ? left : right;
       const shoulder = tip - direction * Math.min(11, width / 2);
       chart.append(text(row.label, 285, y + 13, "pair-feature", "end"),
-        text(`${report.traffic.a[row.key].flows} потоков · фон ${report.traffic.reference[row.key].flows}`,
+        text(effect(row.value),
           285, y + 38, "pair-axis", "end"),
         svg("polygon", { points: `${tail},${y} ${shoulder},${y} ${tip},${y + 19} ${shoulder},${y + 38} ${tail},${y + 38}`,
           class: direction > 0 ? "pair-positive" : "pair-negative" }),
@@ -107,10 +126,11 @@
       ...report.traffic.b.slice(0, 4).map((row) => row[protocolMeasure]),
     );
     for (let i = 0; i < 4; i++) {
+      if (!report.traffic.a[i].flows && !report.traffic.b[i].flows) continue;
       const a = report.traffic.a[i],
         b = report.traffic.b[i],
         row = el("div", undefined, "pair-protocol-row");
-      row.append(el("strong", a.protocol === "OTHER" ? "Другие" : a.protocol));
+      row.append(el("strong", a.service || (a.protocol === "OTHER" ? "Другие" : a.protocol)));
       for (const [item, cls] of [
         [a, "a"],
         [b, "b"],
@@ -127,14 +147,24 @@
     }
   }
 
+  function verifyDistance(data) {
+    if (!data.outputs.pair_distance) return;
+    const cosine = data.outputs.pair_cosine, result = data.outputs.pair_distance;
+    if (Math.abs(result.value - (1 - cosine.value)) > 1e-8 ||
+        Math.abs(result.base_value - (1 - cosine.base_value)) > 1e-8 ||
+        result.contributions.some((row, i) => row.key !== cosine.contributions[i].key ||
+          Math.abs(row.value + cosine.contributions[i].value) > 1e-8))
+      throw Error("Вклады расстояния не соответствуют косинусному сходству.");
+  }
   function verify(data) {
     if (
       data.schema !== "pair-shap/1" ||
       data.method !== "exact_group_shap" ||
-      data.model?.method !== "multiday_codebook"
+      data.model?.method !== "multiday_codebook" ||
+      !["service", "protocol"].includes(data.grouping || "protocol")
     )
       throw Error("Это не проверенный SHAP-расчёт multiday_codebook.");
-    for (const name of ["pair_cosine", "nearest_margin"]) {
+    for (const name of ["pair_cosine", "nearest_margin", ...(data.outputs?.pair_distance ? ["pair_distance"] : [])]) {
       const output = data.outputs[name];
       if (
         !output ||
@@ -153,53 +183,72 @@
         throw Error("Вклады не складываются в результат модели.");
     }
   }
+  function occupiedGroups(data) {
+    return data.outputs.pair_cosine.contributions.filter(row =>
+      data.traffic.a[row.key].flows > 0 || data.traffic.reference[row.key].flows > 0);
+  }
   function render(data) {
     verify(data);
+    verifyDistance(data);
     report = data;
     body.hidden = false;
     title.textContent = `${data.a} → ${data.b}`;
-    provenance.textContent = `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств в сравнении${data.data_window ? " · LANL, день " + data.data_window.day + " · срез из " + number(data.data_window.flows, 0) + " потоков" : ""}`;
-    const output = data.outputs[mode],
+
+    grouping.value = data.grouping || "protocol";
+    grouping.disabled = !csv;
+    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Исходящий трафик по сервисам" : "Исходящий трафик по протоколам";
+    const groups = occupiedGroups(data);
+    find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Исх. — записи от устройства, вх. — записи к нему. Каждая запись относится к одной группе.`;
+    const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
       margin = data.outputs.nearest_margin.value;
     facts.replaceChildren(
-      fact("Сходство пары", number(data.outputs.pair_cosine.value)),
+      fact("Расстояние пары", number(distance(data).value)),
       fact("Место соседа", `${data.rank} из ${data.population.length - 1}`),
       fact("Отрыв от " + data.runner, signed(margin)),
     );
     waterfall(output);
     protocols();
     caption.textContent =
-      mode === "pair_cosine"
-        ? `Положительный вклад повышает косинус, отрицательный снижает. Фон ${number(output.base_value)} + сумма восьми вкладов = ${number(output.value)}.`
+      mode === "pair_distance"
+        ? `Расстояние = 1 − косинусное сходство: меньше — ближе. Отрицательный вклад сближает пару, положительный разводит. Фон ${number(output.base_value)} + сумма вкладов = ${number(output.value)}.`
         : `Объясняется cos(${data.a}, ${data.b}) − cos(${data.a}, ${data.runner}). ${Math.abs(margin) < 1e-7 ? "У двух соседей практически одинаковая близость; единственного победителя нет." : margin > 0 ? "Положительный отрыв означает преимущество выбранного соседа." : "Выбранный сосед уступает альтернативе."}`;
     detailContent.replaceChildren(
       el(
         "p",
-        `Фон — трафик устройства ${data.reference} из того же окна. В записях выбранного устройства восемь групп трафика последовательно заменялись фоновыми; каждый раз заново запускался исходный encoder. Остальной трафик, список устройств и границы окна фиксированы.`,
+        `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} ${groups.length} непустых групп трафика выбранного устройства заменялись фоновыми с повторным запуском модели. Остальной трафик, список устройств и окно фиксированы.`,
       ),
       el(
         "p",
         `Точный групповой SHAP, ${data.model_calls} вычислений модели. Аддитивная погрешность: ${Number(output.additivity_error).toExponential(2)}. Это объяснение относительно выбранного фона, а не причинный эффект протокола.`,
       ),
     );
+    if (!data.outputs.pair_distance) detailContent.append(el("p",
+      "Для сохранённого примера расстояние и его вклады получены точным преобразованием 1 − сходство: знаки SHAP инвертированы, модель повторно не запускалась."));
     const table = el("table"),
       head = el("thead"),
       header = el("tr");
-    for (const text of ["Группа", "Вклад в сходство", "Вклад в выбор соседа"])
+    for (const text of ["Группа", ...(data.grouping === "service" ? ["Частые порты устройства"] : []), "Записей устройства", "В среднем в фоне", "Вклад в расстояние", "Вклад в выбор соседа"])
       header.append(el("th", text));
     head.append(header);
     const tbody = el("tbody");
-    data.outputs.pair_cosine.contributions.forEach((row, i) => {
+    groups.forEach(row => {
+      const i = row.key;
       const tr = el("tr");
       tr.append(
         el("th", row.label),
-        el("td", signed(row.value)),
+        ...(data.grouping === "service" ? [el("td", (data.traffic.a[i].ports || []).join(", ") || "—")] : []),
+        el("td", number(data.traffic.a[i].flows, 0)),
+        el("td", number(data.traffic.reference[i].flows, 1)),
+        el("td", signed(-row.value)),
         el("td", signed(data.outputs.nearest_margin.contributions[i].value)),
       );
       tbody.append(tr);
     });
     table.append(head, tbody);
     detailContent.append(table);
+    if (data.grouping === "service") detailContent.append(el("p", "Классы по порту назначения: инфраструктура и служебный обмен, веб, удалённый доступ, прочее. Обезличенные Port… не расшифровываются. ICMP относится к прочему. UDP/514 — инфраструктура, TCP/514 — удалённый доступ. Номер порта не подтверждает приложение."));
+    detailContent.append(el("p", "Группы выбраны по входам модели: направление, собеседник, протокол, порт назначения и число записей обмена. Размеры групп не выравниваются: малое число записей не означает малое влияние. Пустые группы исключены из таблицы; нулевой вклад непустой группы сохраняется."));
+    detailContent.append(el("p", `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств${data.data_window ? " · LANL, день " + data.data_window.day : ""}`));
     detailContent.append(
       el(
         "p",
@@ -223,7 +272,7 @@
     if (!response.ok) throw Error(data.error || "Сервис модели недоступен.");
     return data;
   }
-  async function loadExample() {
+  async function loadExample({scroll = true} = {}) {
     const request = ++generation;
     example.disabled = true;
     body.hidden = true;
@@ -233,14 +282,13 @@
       if (request !== generation) return;
       verify(data);
       csv = null;
+      grouping.disabled = true;
       encode.disabled = true;
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);
       render(data);
-      message(
-        "LANL, день 90. Выберите, что объяснить: сходство пары или выбор ближайшего соседа.",
-      );
-      root.scrollIntoView({
+      message("");
+      if (scroll) root.scrollIntoView({
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
           : "smooth",
@@ -292,7 +340,7 @@
       const job = await api("/api/explanations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv, a: selected[0], b: selected[1] }),
+        body: JSON.stringify({ csv, a: selected[0], b: selected[1], grouping: grouping.value }),
       });
       while (request === generation) {
         const data = await api("/api/explanations/" + job.id);
@@ -335,9 +383,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   window.PTPairExplanation = {
+    loadExample,
     setCSV(value) {
       generation++;
       csv = value;
+      grouping.disabled = !csv;
+      grouping.value = "service";
       report = null;
       body.hidden = true;
       encode.disabled = !csv;

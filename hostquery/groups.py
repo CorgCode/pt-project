@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -91,9 +92,20 @@ def fit_unit(rows: np.ndarray, k: int = 3) -> dict:
     }
 
 
+def fit_hosts(rows: np.ndarray, ids: Sequence[str], k: int = 3) -> dict:
+    """Seed from stable host order, then return labels in the original row order."""
+    # JavaScript compares strings by UTF-16 code units.
+    order = sorted(range(len(ids)), key=lambda index: ids[index].encode("utf-16-be", "surrogatepass"))
+    fitted = fit_unit(rows[order], k)
+    input_labels = [0] * len(order)
+    for index, label in zip(order, fitted["labels"], strict=True):
+        input_labels[index] = label
+    return {**fitted, "labels": input_labels}
+
+
 def fit(dataset: Dataset, k: int = 3) -> dict:
     """Метки групп 0-based, размеры, центроиды и 2D-проекция. Детерминирован."""
-    result = fit_unit(dataset.unit(), k)
+    result = fit_hosts(dataset.unit(), dataset.ids, k)
     result["projection"] = project(dataset)
     return result
 

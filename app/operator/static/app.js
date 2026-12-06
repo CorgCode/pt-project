@@ -54,13 +54,13 @@
    return name === id ? id : `${name} · ${id}`;
  }
  const featureNames=['Исходящие записи','Входящие записи','Байты отправлено','Байты получено','Пакеты отправлено','Пакеты получено','Разных контактов','Всего записей'];
- let state=null,selected=null,comparator=null,groups=[],projection=[],currentView='devices',mode='similar',workspaceId=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
+ let state=null,selected=null,comparator=null,groups=[],groupProfiles=[],projection=[],currentView='devices',mode='similar',workspaceId=null,workspaceRevision=null,payload=null,limit=30,activeGroup=0,zoom=1,pan={x:0,y:0},drag=null,dragged=false,importRequest=0,baselineRequest=0,openRequest=0,revision=0,saving=false,intent=0,workflow=null;
  const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  const svg=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
  function status(text,error=false){$('status').textContent=text;$('status').dataset.error=String(error);}
  function dirty(){revision++;$('save-state').textContent='Есть несохранённые изменения';}
  const siteMode = Boolean(document.body.dataset.workspaceMode);
- let saveAfterLogin = false;
+ let saveAfterLogin = false, refreshingEmbeddings = false;
  function isGuest(){return document.body.dataset.workspaceMode==='guest';}
  function setAccountMode(registering){
   const form=$('account-form'), password=form.elements.password;
@@ -88,8 +88,14 @@
    document.body.dataset.workspaceMode='guest';
    $('saved-workspaces').replaceChildren();
    $('workspace-dialog-list').replaceChildren();
+   updateEmbeddingAction();
   }
-  if(!response.ok)throw Error(data.error||(response.status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить запрос.'));
+  if (!response.ok) {
+   const error = Error(data.error || (response.status === 429
+     ? 'Слишком много запросов. Повторите позже.' : 'Не удалось выполнить запрос.'));
+   error.status = response.status;
+   throw error;
+  }
   return data;
  }
  async function signIn(event){
@@ -104,11 +110,13 @@
    const route=new URL(form.action).pathname;
    await api(route,{method:'POST',headers:{Accept:'application/json'},body:formBody});
    document.body.dataset.workspaceMode='account';
+   updateEmbeddingAction();
    form.reset();
    $('account-dialog').close();
    const rows=await savedList();
    if(workspaceId&&!rows.some(row=>row.id===workspaceId)){
     workspaceId=null;
+    workspaceRevision=null;
     dirty();
     status('В этом аккаунте исходного набора нет. Нажмите «Сохранить», чтобы создать копию.');
    }else if(shouldSave)await save();
@@ -127,11 +135,9 @@
   return {...raw,model:result.provenance,raw,stats:{...raw.stats,dimensions:result.stats.dimensions},
     dataset:raw.dataset.map(host=>{const {v,norm}=vectors.get(host.id);return {...host,v,norm};})};
  }
- function install(next,data,id=null){const {inference,inferenceWarning,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
-  $('recalculate-embeddings').hidden=next.kind!=='flows'||!id||isGuest()||document.body.dataset.mlEnabled!=='true';
-  const modelLabel=$('embedding-model');
-  if(modelLabel){modelLabel.hidden=!state.model;modelLabel.textContent=state.model?`Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`:'';}
-  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;$('group-count').value=payload.settings.groupCount;groups=math.group(state.dataset,Number($('group-count').value));projection=math.project(state.dataset);selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
+ function install(next,data,id=null){const {inference,inferenceWarning,revision:storedRevision,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+  state.embeddingUnavailable=!!inferenceWarning;
+  payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;workspaceRevision=storedRevision??null;$('save-workspace-copy').hidden=true;$('group-count').value=payload.settings.groupCount;refreshProfiles();updateEmbeddingAction();selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
   const request=++intent;
@@ -147,7 +153,7 @@
  }
  function nearest(){return state.dataset.filter(h=>h!==selected).map(host=>({host,score:math.cosine(selected,host)})).sort((a,b)=>b.score-a.score);}
  function contacts(data,id){const found=new Map();for(const edge of data.connections||[]){if(edge.src!==id&&edge.dst!==id)continue;const other=edge.src===id?edge.dst:edge.src;if(other===id)continue;const previous=found.get(other)||{id:other,flows:0,bytes:0};previous.flows+=edge.flows;previous.bytes+=edge.bytes;found.set(other,previous);}return [...found.values()].sort((a,b)=>b.flows-a.flows);}
- function select(id){const host=state.dataset.find(h=>h.id===id);if(!host)return;selected=host;const near=nearest();if(!comparator||comparator===selected)comparator=near[0].host;$('selected-group').textContent=`Группа ${groups[state.dataset.indexOf(host)]+1} · ${state.stats.dimensions} признаков`;$('activity').replaceChildren();$('activity-help').hidden=!host.activity;if(host.activity){for(const[label,value]of [['Исходящих записей',host.activity.outgoing],['Входящих записей',host.activity.incoming],['Разных контактов',host.activity.contacts],['Отправлено байт',host.activity.sentBytes],['Получено байт',host.activity.receivedBytes]]){const row=element('div');row.append(element('span',label),element('b',value.toLocaleString('ru-RU')));$('activity').append(row);}}else $('activity').append(element('p','Векторы описывают поведение, но не содержат исходные записи обмена.','small'));renderList();drawNetwork();renderNeighbors();renderCase();workflow.syncSelected();if(currentView==='groups')drawClusters();window.__corgState={state,selected,comparator,groups,payload};}
+ function select(id){const host=state.dataset.find(h=>h.id===id);if(!host)return;selected=host;const near=nearest();if(!comparator||comparator===selected)comparator=near[0].host;$('selected-group').textContent=`Группа ${groups[state.dataset.indexOf(host)]+1} · ${state.stats.dimensions} признаков`;$('activity').replaceChildren();$('activity-help').hidden=!host.activity;if(host.activity){for(const[label,value]of [['Исходящих записей',host.activity.outgoing],['Входящих записей',host.activity.incoming],['Разных контактов',host.activity.contacts],['Отправлено байт',host.activity.sentBytes],['Получено байт',host.activity.receivedBytes]]){const row=element('div');row.append(element('span',label),element('b',value.toLocaleString('ru-RU')));$('activity').append(row);}}else $('activity').append(element('p','Векторы описывают поведение, но не содержат исходные записи обмена.','small'));renderList();drawNetwork();renderNeighbors();renderCase();workflow.syncSelected();window.__corgState={state,selected,comparator,groups,payload};}
  function renderGroupOptions(){const actual=[...new Set(groups)].sort((a,b)=>a-b);$('group-filter').replaceChildren(new Option('Все группы',''),...actual.map(g=>new Option('Группа '+(g+1),g)));}
  function renderList(){const query=$('host-search').value.trim().toLocaleLowerCase('ru'),filter=$('group-filter').value;const rows=workflow.directory(state.dataset.filter((h,i)=>workflow.matches(h,query)&&(filter===''||groups[i]===Number(filter))));$('directory-count').textContent=rows.length;$('host-list').replaceChildren(...rows.slice(0,limit).map(host=>{const button=element('button');button.type='button';button.setAttribute('aria-pressed',String(host===selected));const meta=workflow.annotation(host.id);button.title=[host.id,meta.label,...meta.tags].filter(Boolean).join(' · ');button.dataset.status=meta.status;button.dataset.watch=String(meta.watch);const dot=element('i',undefined,'dot');dot.dataset.group=groups[state.dataset.indexOf(host)];button.append(dot,element('span',(meta.watch?'★ ':'')+hostName(host.id)));button.addEventListener('click',()=>select(host.id));return button;}));if(!rows.length)$('host-list').append(element('p','Устройства не найдены. Измените поиск или группу.','small'));$('more-hosts').hidden=rows.length<=limit;}
  function renderNeighbors(){const traffic=mode==='traffic',rows=traffic?contacts(state,selected.id).slice(0,5).map(c=>({...c,host:state.dataset.find(h=>h.id===c.id)})):nearest().slice(0,5);$('neighbors-title').textContent=traffic?'Наблюдавшиеся контакты':'Рядом по поведению';$('neighbors').replaceChildren(...rows.map(n=>{const b=element('button');b.type='button';b.append(element('span',hostName(n.host.id)),element('span',traffic?n.flows+' зап.':n.score.toFixed(3)));b.addEventListener('click',()=>select(n.host.id));return b;}));if(!rows.length)$('neighbors').append(element('p','В этом окне контактов не наблюдалось.','small'));}
@@ -206,8 +212,155 @@
    ? 'Здесь видно, с кем общалось устройство. Число на линии — сколько записей обмена есть в файле.'
    : 'Чем ближе число к 1, тем больше похоже поведение устройств. ' +
      (state.kind === 'flows' ? 'Чтобы увидеть, с кем устройство общалось, переключитесь на «Реальные контакты».' : 'В этом файле есть только профили устройств.');$('mode-similar').setAttribute('aria-pressed',String(mode==='similar'));$('mode-traffic').setAttribute('aria-pressed',String(mode==='traffic'));}
- function drawClusters(){const root=$('cluster-map'),xs=projection.map(p=>p.x),ys=projection.map(p=>p.y),minX=Math.min(...xs),minY=Math.min(...ys),dx=Math.max(...xs)-minX,dy=Math.max(...ys)-minY;const fragment=document.createDocumentFragment();fragment.append(svg('path',{d:'M 35 250 H 815 M 425 30 V 470',class:'axis'}));projection.forEach((p,i)=>{const cx=dx?45+(p.x-minX)/dx*760:425,cy=dy?45+(p.y-minY)/dy*410:250;const c=svg('circle',{cx,cy,r:state.dataset[i]===selected?10:6,'data-group':groups[i],class:state.dataset[i]===selected?'selected':'',role:'button',tabindex:0,'aria-label':`${p.hostId}, группа ${groups[i]+1}`});c.append(svg('title',{},p.hostId));keyChoose(c,()=>{select(p.hostId);view('devices');});fragment.append(c);});root.replaceChildren(fragment);const actual=[...new Set(groups)].sort((a,b)=>a-b);if(!actual.includes(activeGroup))activeGroup=actual[0];$('group-list').replaceChildren(...actual.map(g=>{const b=element('button');b.type='button';b.setAttribute('aria-pressed',String(g===activeGroup));const dot=element('i',undefined,'dot');dot.dataset.group=g;b.append(dot,element('span','Группа '+(g+1)),element('span',String(groups.filter(v=>v===g).length)));b.addEventListener('click',()=>{activeGroup=g;drawClusters();});return b;}));$('group-members').replaceChildren(...state.dataset.filter((h,i)=>groups[i]===activeGroup).map(h=>{const b=element('button',hostNameWithId(h.id));b.type='button';b.addEventListener('click',()=>{select(h.id);view('devices');});return b;}));}
- function renderCase(){if(!selected)return;const options=state.dataset.filter(h=>h!==selected);$('compare-host').replaceChildren(...options.map(h=>new Option(hostNameWithId(h.id),h.id)));$('compare-host').value=comparator.id;$('case-title').textContent='Разбор · '+hostNameWithId(selected.id);$('note-host').textContent=hostNameWithId(selected.id);$('operator-note').value=Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'';const score=math.cosine(selected,comparator);$('comparison-summary').textContent=`${selected.id} и ${comparator.id}: сходство ${score.toFixed(3)}. Ближе к 1 — ближе направления профилей.`;const a=selected.v.map(x=>x/selected.norm),b=comparator.v.map(x=>x/comparator.norm);let ids=a.map((_,i)=>i);if(state.kind==='flows'&&!state.model)ids=ids.slice(0,8);else ids.sort((i,j)=>Math.abs(a[j])+Math.abs(b[j])-Math.abs(a[i])-Math.abs(b[i]));ids=ids.slice(0,8);const max=Math.max(...ids.flatMap(i=>[Math.abs(a[i]),Math.abs(b[i])]),.001);const chart=$('feature-chart');chart.setAttribute('viewBox',`0 0 800 ${ids.length*45+30}`);const fragment=document.createDocumentFragment();ids.forEach((i,row)=>{const y=24+row*45;fragment.append(svg('text',{x:0,y:y+10,class:'feature-label'},state.kind==='flows'&&!state.model?featureNames[i]:'Координата '+i));for(const[value,cls,offset]of [[a[i],'bar-a',0],[b[i],'bar-b',16]]){const w=Math.abs(value)/max*340;fragment.append(svg('rect',{x:240,y:y+offset-2,width:w,height:10,rx:4,class:cls}),svg('text',{x:590,y:y+offset+7,class:'feature-value'},value.toFixed(3)));}});chart.replaceChildren(fragment);$('feature-caption').textContent=`Верхняя полоса — ${selected.id}, нижняя — ${comparator.id}. ${state.kind==='flows'&&!state.model?'Показаны восемь простых признаков':'Показаны восемь наиболее выраженных координат'}. Сравниваются L2-нормированные значения; длина полосы — модуль, знак указан числом.`;const other=new Set(contacts(state,comparator.id).map(c=>c.id)),shared=contacts(state,selected.id).filter(c=>other.has(c.id));$('shared-copy').textContent=state.kind==='flows'?shared.length?`В файле найдено общих собеседников: ${shared.length}. Нажмите, чтобы проверить их окружение.`:'Общих контактов в этих записях нет. Похожесть может быть связана с объёмами или сервисами.':'Векторы не содержат записи обмена. Для проверки общих контактов загрузите CSV трафика.';$('shared-contacts').replaceChildren(...shared.map(c=>{const button=element('button',c.id+' ↗');button.type='button';button.addEventListener('click',()=>{mode='traffic';select(c.id);view('devices');});return button;}));}
+ function canEmbedFlows(data) {
+   return document.body.dataset.mlEnabled === 'true' && !isGuest() && data?.kind === 'flows';
+ }
+ function requestEmbeddings(csv) {
+   return api('/api/inference/embeddings', {
+     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({csv}),
+   });
+ }
+ function updateEmbeddingAction() {
+   const button = $('refresh-embeddings');
+   button.hidden = !canEmbedFlows(state) || payload.sample;
+   button.disabled = refreshingEmbeddings;
+   button.textContent = state.embeddingUnavailable ? 'Пересчитать эмбеддинги' : 'Обновить эмбеддинги';
+ }
+ function refreshProfiles() {
+   $('embedding-model').hidden = payload.sample && !state.model;
+   $('embedding-model').textContent = groupSource();
+   refreshGroups();
+   projection = math.project(state.dataset.map(host => ({id:host.id, v:math.unit(host)})));
+ }
+ async function refreshEmbeddings() {
+   if (refreshingEmbeddings || !canEmbedFlows(state) || payload.sample) return;
+   const source = payload, request = intent, recovering = state.embeddingUnavailable;
+   const isCurrent = () => payload === source && intent === request;
+   refreshingEmbeddings = true;
+   updateEmbeddingAction();
+   status('Вычисляем эмбеддинги…');
+   try {
+     const result = await requestEmbeddings(source.csv);
+     if (!isCurrent()) return;
+     const next = applyEmbeddings(state.raw || state, result);
+     const selectedId = selected.id, comparisonId = comparator?.id;
+     state = next;
+     delete state.embeddingUnavailable;
+     payload.inferenceId = result.jobId;
+     comparator = state.dataset.find(host => host.id === comparisonId);
+     dirty();
+     refreshProfiles();
+     renderGroupOptions();
+     select(selectedId);
+     view(currentView);
+     if(recovering && workspaceId){
+       if(await save())status('Эмбеддинги пересчитаны. CSV и заметки сохранены в том же наборе.');
+     }else status('Эмбеддинги обновлены. Сохраните набор, чтобы закрепить эту версию модели.');
+   } catch (error) {
+     if (isCurrent()) status('Не удалось обновить эмбеддинги: ' + error.message, true);
+   } finally {
+     refreshingEmbeddings = false;
+     updateEmbeddingAction();
+   }
+ }
+ function groupSource() {
+   if (state.model) return `Эмбеддинги: ${state.model.model_version} · ${state.stats.dimensions} координат`;
+   return state.kind === 'flows' ? 'Профили активности из записей CSV' : 'Профили из загруженных векторов';
+ }
+ function refreshGroups() {
+   groups = math.group(state.dataset, payload.settings.groupCount);
+   groupProfiles = math.groupProfiles(state, groups);
+   if (!groupProfiles.some(profile => profile.label === activeGroup)) activeGroup = groupProfiles[0].label;
+   $('group-source').textContent = groupSource();
+   const actual = groupProfiles.length;
+   $('group-count-note').textContent = actual < payload.settings.groupCount
+     ? `Получилось групп: ${actual} из ${payload.settings.groupCount}. Близкие или совпадающие профили могут попасть в одну группу.`
+     : '';
+ }
+ function drawClusters() {
+   const xs = projection.map(point => point.x), ys = projection.map(point => point.y);
+   const minX = Math.min(...xs), minY = Math.min(...ys);
+   const dx = Math.max(...xs) - minX, dy = Math.max(...ys) - minY;
+   const fragment = document.createDocumentFragment();
+   fragment.append(svg('path', {d:'M 35 250 H 815 M 425 30 V 470', class:'axis'}));
+   for (const [i, point] of projection.entries()) {
+     const group = groups[i];
+     const cx = dx ? 45+(point.x-minX)/dx*760 : 425;
+     const cy = dy ? 45+(point.y-minY)/dy*410 : 250;
+     const circle = svg('circle', {
+       cx, cy, r:6, 'data-group':group, class:state.dataset[i]===selected?'selected':'',
+       role:'button', tabindex:-1, 'aria-label':`${hostNameWithId(point.hostId)}, группа ${group+1}`,
+     });
+     circle.append(svg('title', {}, hostNameWithId(point.hostId)));
+     circle.addEventListener('click', () => openGroupDevice(point.hostId));
+     fragment.append(circle);
+   }
+   $('cluster-map').replaceChildren(fragment);
+   $('group-list').replaceChildren(...groupProfiles.map(({label,size}) => {
+     const button = element('button');
+     button.type = 'button';
+     button.dataset.cluster = label;
+     const dot = element('i', undefined, 'dot');
+     dot.dataset.group = label;
+     button.append(dot, element('span', `Группа ${label+1}`), element('span', String(size)));
+     button.addEventListener('click', () => showGroup(label));
+     return button;
+   }));
+   showGroup(activeGroup);
+ }
+ function openGroupDevice(id) {
+   select(id);
+   view('devices');
+   $('view-title').focus();
+ }
+ function showGroup(label) {
+   activeGroup = label;
+   const profile = groupProfiles.find(group => group.label === label);
+   for (const button of $('group-list').children)
+     button.setAttribute('aria-pressed', String(Number(button.dataset.cluster) === label));
+   for (const point of $('cluster-map').querySelectorAll('circle'))
+     point.classList.toggle('outside-group', Number(point.dataset.group) !== label);
+   const details = $('group-profile');
+   const cohesion = profile.cohesion === null
+     ? 'В группе одно устройство.'
+     : `Среднее сходство профилей: ${profile.cohesion.toFixed(3)}`;
+   details.replaceChildren(element('p', cohesion, 'small'));
+   if (state.kind === 'flows') {
+     details.append(element('h4', 'Порты назначения'));
+     if (profile.services.length) {
+       const list = element('ul', undefined, 'group-services');
+       for (const {protocol,port,hosts,flows} of profile.services.slice(0,5)) {
+         const row = element('li');
+         row.append(element('strong', [protocol,port].filter(Boolean).join(' / ')),
+           element('span', `${hosts} из ${profile.size} · ${flows.toLocaleString('ru-RU')} записей`, 'small'));
+         list.append(row);
+       }
+       details.append(list);
+     } else details.append(element('p', 'Для этой группы нет входящих записей с портом назначения.', 'small'));
+   }
+   $('group-members').replaceChildren(...profile.members.map(({id,similarity}) => {
+     const button = element('button', hostNameWithId(id));
+     button.type = 'button';
+     if (similarity !== null) button.append(element('span', `К центру группы: ${similarity.toFixed(3)}`, 'small'));
+     button.addEventListener('click', () => openGroupDevice(id));
+     return button;
+   }));
+ }
+ function exportGroups() {
+   const report = {
+     dataset:payload.name, sample:payload.sample, source:groupSource(),
+     model:state.model ?? null, method:'spherical-k-means', requestedGroups:payload.settings.groupCount,
+     groups:groupProfiles.map(({label,...profile}) => ({group:label+1,...profile})),
+   };
+   download(JSON.stringify(report,null,2), 'corgcode-groups.json', 'application/json;charset=utf-8');
+   status('Состав и профили групп сохранены в JSON.');
+ }
+ function renderCase(){
+  if(!selected)return;
+  const rows=math.trafficComparisonRows(selected,comparator), traffic=$('pair-traffic');
+  traffic.replaceChildren(...rows.map(row=>element('li',row)));
+  traffic.hidden=!rows.length;
+  const options=state.dataset.filter(h=>h!==selected);$('compare-host').replaceChildren(...options.map(h=>new Option(hostNameWithId(h.id),h.id)));$('compare-host').value=comparator.id;$('case-title').textContent='Разбор · '+hostNameWithId(selected.id);$('note-host').textContent=hostNameWithId(selected.id);$('operator-note').value=Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'';const score=math.cosine(selected,comparator);$('comparison-summary').textContent=`${selected.id} и ${comparator.id}: сходство ${score.toFixed(3)}. Ближе к 1 — ближе направления профилей.`;const a=selected.v.map(x=>x/selected.norm),b=comparator.v.map(x=>x/comparator.norm);let ids=a.map((_,i)=>i);if(state.kind==='flows'&&!state.model)ids=ids.slice(0,8);else ids.sort((i,j)=>Math.abs(a[j])+Math.abs(b[j])-Math.abs(a[i])-Math.abs(b[i]));ids=ids.slice(0,8);const max=Math.max(...ids.flatMap(i=>[Math.abs(a[i]),Math.abs(b[i])]),.001);const chart=$('feature-chart');chart.setAttribute('viewBox',`0 0 800 ${ids.length*45+30}`);const fragment=document.createDocumentFragment();ids.forEach((i,row)=>{const y=24+row*45;fragment.append(svg('text',{x:0,y:y+10,class:'feature-label'},state.kind==='flows'&&!state.model?featureNames[i]:'Координата '+i));for(const[value,cls,offset]of [[a[i],'bar-a',0],[b[i],'bar-b',16]]){const w=Math.abs(value)/max*340;fragment.append(svg('rect',{x:240,y:y+offset-2,width:w,height:10,rx:4,class:cls}),svg('text',{x:590,y:y+offset+7,class:'feature-value'},value.toFixed(3)));}});chart.replaceChildren(fragment);$('feature-caption').textContent=`Верхняя полоса — ${selected.id}, нижняя — ${comparator.id}. ${state.kind==='flows'&&!state.model?'Показаны восемь простых признаков':'Показаны восемь наиболее выраженных координат'}. Сравниваются L2-нормированные значения; длина полосы — модуль, знак указан числом.`;const other=new Set(contacts(state,comparator.id).map(c=>c.id)),shared=contacts(state,selected.id).filter(c=>other.has(c.id));$('shared-copy').textContent=state.kind==='flows'?shared.length?`В файле найдено общих собеседников: ${shared.length}. Нажмите, чтобы проверить их окружение.`:'Общих контактов в этих записях нет.':'Векторы не содержат записи обмена. Для проверки общих контактов загрузите CSV трафика.';$('shared-contacts').replaceChildren(...shared.map(c=>{const button=element('button',c.id+' ↗');button.type='button';button.addEventListener('click',()=>{mode='traffic';select(c.id);view('devices');});return button;}));}
  function renderIncident() {
    const panel = $('incident-context');
    panel.hidden = !payload.sample || payload.csv !== incidentCurrent.csv ||
@@ -235,12 +388,81 @@
    });
    $('incident-timeline').replaceChildren(...timeline);
  }
- function renderChanges(){if(!payload)return;renderIncident();$('changes-empty').hidden=!!payload.baseline;$('changes-content').hidden=!payload.baseline;if(!payload.baseline)return;try{const report=math.compareWindows(math.parseCSV(payload.baseline),state.raw||state,Number($('group-count').value));$('changes-summary').textContent=`Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;const filtered=workflow.changeRows(report);
- if(report.kind==='flows'){
-   const hostsWithNewContacts=report.changes.filter(change=>change.added.length>0).length;
-   $('changes-summary').textContent+=` · с новыми контактами: ${hostsWithNewContacts}`;
-   filtered.sort((a,b)=>b.added.length-a.added.length||b.removed.length-a.removed.length||a.similarity-b.similarity);
- }$('change-list').replaceChildren(...filtered.map(c=>{const row=element('div',undefined,'change-row');row.append(element('strong',hostNameWithId(c.id)));for(const[value,label]of [[c.similarity.toFixed(3),'сходство до / после'],[`${c.beforeGroup+1} → ${c.afterGroup+1}`,'группа первого окна'],[state.kind==='flows'?`+${c.added.length} / −${c.removed.length}`:'Нет записей','изменение контактов']]){const cell=element('span',value);cell.append(element('small',label));row.append(cell);}const button=element('button','До и после');button.type='button';button.addEventListener('click',()=>{renderChangeDetail(c);$('change-detail').scrollIntoView?.({block:'nearest'});status(state.kind==='flows'?`Новые контакты: ${c.added.join(', ')||'нет'}. Исчезнувшие: ${c.removed.join(', ')||'нет'}.`:`Профиль ${c.id} изменился: сходство ${c.similarity.toFixed(3)}.`);});row.append(button);return row;}));$('change-detail').hidden=!filtered.length;if(filtered.length)renderChangeDetail(filtered[0]);else $('change-list').append(element('p','Нет устройств по выбранным условиям. Измените фильтр.','small'));}catch(error){$('changes-content').hidden=true;$('changes-empty').hidden=false;status('Окна нельзя сравнить: '+error.message,true);}}
+ let comparisonCache = null;
+ function comparisonSource(kind) {
+   return kind === 'flows'
+     ? 'Для обоих периодов используются признаки активности из исходных CSV на общей шкале.'
+     : 'Для обоих периодов используются координаты загруженных векторов.';
+ }
+ function compareBaseline(csv) {
+   const current = state.raw || state;
+   const count = payload.settings.groupCount;
+   if (comparisonCache?.current === current && comparisonCache.csv === csv && comparisonCache.count === count) {
+     return comparisonCache.report;
+   }
+   const report = math.compareWindows(math.parseCSV(csv),current,count);
+   comparisonCache = {current,csv,count,report};
+   return report;
+ }
+ function renderChanges() {
+   if (!payload) return;
+   renderIncident();
+   workflow.clearChangeReport();
+   $('changes-source').hidden = true;
+   $('changes-empty').hidden = Boolean(payload.baseline);
+   $('changes-content').hidden = !payload.baseline;
+   if (!payload.baseline) {
+     comparisonCache = null;
+     return;
+   }
+   try {
+     const report = compareBaseline(payload.baseline);
+     const traffic = report.kind === 'flows';
+     $('changes-source').textContent = comparisonSource(report.kind);
+     $('changes-source').hidden = false;
+     $('changes-summary').textContent = `Общих: ${report.changes.length} · новых: ${report.newHosts.length} · отсутствуют: ${report.missingHosts.length}`;
+     const filtered = workflow.changeRows(report);
+     if (traffic) {
+       const hostsWithNewContacts = report.changes.filter(change => change.added.length > 0).length;
+       $('changes-summary').textContent += ` · с новыми контактами: ${hostsWithNewContacts}`;
+       filtered.sort((a,b) => b.added.length-a.added.length || b.removed.length-a.removed.length || a.similarity-b.similarity);
+     }
+     $('change-list').replaceChildren(...filtered.map(change => {
+       const row = element('div', undefined, 'change-row');
+       row.append(element('strong', hostNameWithId(change.id)));
+       const columns = [
+         [change.similarity.toFixed(3), 'сходство до / после'],
+         [`${change.beforeGroup+1} → ${change.afterGroup+1}`, 'группа первого окна'],
+         [traffic ? `+${change.added.length} / −${change.removed.length}` : 'Нет записей', 'изменение контактов'],
+       ];
+       for (const [value,label] of columns) {
+         const cell = element('span', value);
+         cell.append(element('small', label));
+         row.append(cell);
+       }
+       const button = element('button', 'До и после');
+       button.type = 'button';
+       button.addEventListener('click', () => {
+         renderChangeDetail(change);
+         $('change-detail').scrollIntoView?.({block:'nearest'});
+         status(traffic
+           ? `Новые контакты: ${change.added.join(', ')||'нет'}. Исчезнувшие: ${change.removed.join(', ')||'нет'}.`
+           : `Профиль ${change.id} изменился: сходство ${change.similarity.toFixed(3)}.`);
+       });
+       row.append(button);
+       return row;
+     }));
+     $('change-detail').hidden = !filtered.length;
+     if (filtered.length) renderChangeDetail(filtered[0]);
+     else $('change-list').append(element('p','Нет устройств по выбранным условиям. Измените фильтр.','small'));
+   } catch (error) {
+     workflow.clearChangeReport();
+     $('changes-source').hidden = true;
+     $('changes-content').hidden = true;
+     $('changes-empty').hidden = false;
+     status('Окна нельзя сравнить: ' + error.message,true);
+   }
+ }
  function renderChangeDetail(change){const root=$('change-detail');root.replaceChildren(element('h3',hostNameWithId(change.id)+' · первое → второе окно'));if(state.kind==='flows'){const measures=element('div',undefined,'period-measures');for(const[key,label]of [['outgoing','Исходящих записей'],['incoming','Входящих записей'],['sentBytes','Отправлено байт'],['receivedBytes','Получено байт']]){const row=element('div');row.append(element('span',label),element('strong',change.before.activity[key].toLocaleString('ru-RU')+' → '+change.after.activity[key].toLocaleString('ru-RU')));measures.append(row);}root.append(measures);for(const[label,ids]of [['Новые контакты',change.added],['Больше не наблюдались',change.removed]]){root.append(element('h4',label));const links=element('div',undefined,'chips');if(!ids.length)links.append(element('p','Нет','small'));ids.forEach(id=>{const host=state.dataset.find(h=>h.id===id);if(!host){links.append(element('span',id,'small'));return;}const b=element('button',hostNameWithId(id));b.type='button';b.addEventListener('click',()=>{mode='traffic';select(id);view('devices');});links.append(b);});root.append(links);}
  const inspect=element('button','Проверить контакты '+change.id,'glass');
  inspect.type='button';
@@ -250,38 +472,127 @@
  async function savedList(){const rows=await api('/api/workspaces');$('saved-workspaces').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.title=row.name;button.setAttribute('aria-pressed',String(row.id===workspaceId));button.addEventListener('click',()=>openSaved(row.id));return button;}));if(!rows.length)$('saved-workspaces').append(element('p','Сохранённые наборы появятся здесь.','small'));renderWorkspaceDialog(rows);return rows;}
  function renderWorkspaceDialog(rows){$('workspace-dialog-list').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.addEventListener('click',()=>{$('workspaces-dialog').close();openSaved(row.id);});return button;}));if(!rows.length)$('workspace-dialog-list').append(element('p','Пока нет сохранённых наборов. Загрузите CSV и нажмите «Сохранить».','small'));}
  async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();if(data.inferenceWarning)status(data.inferenceWarning,true);}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
- async function recalculateEmbeddings(){
-  const button=$('recalculate-embeddings');
-  if(button.disabled||!workspaceId||isGuest())return;
-  button.disabled=true;
-  const id=workspaceId,original=payload,currentIntent=intent;
-  status('Пересчитываем эмбеддинги…');
-  try{
-   const result=await api('/api/inference/embeddings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:original.csv})});
-   if(intent!==currentIntent||payload!==original||workspaceId!==id)return;
-   const chosen=selected.id,compared=comparator?.id;
-   install(math.parseCSV(original.csv),{...original,inferenceId:result.jobId,inference:result},id);
-   select(chosen);if(compared){comparator=state.dataset.find(host=>host.id===compared);renderCase();}
-   dirty();
-   if(await save())status('Эмбеддинги пересчитаны. CSV и заметки сохранены в том же наборе.');
-  }catch(error){if(intent===currentIntent&&workspaceId===id)status('Не удалось пересчитать эмбеддинги: '+error.message+' Исходный набор остаётся открытым.',true);}
-  finally{button.disabled=false;}
- }
- $('recalculate-embeddings').addEventListener('click',recalculateEmbeddings);
- async function save(){if(isGuest()){openAccount(true);return false;}if(saving){status('Подождите завершения сохранения.');return false;}saving=true;const currentRevision=revision,oldId=workspaceId,originalPayload=payload,data=JSON.parse(JSON.stringify({...payload,name:$('workspace-name').value}));$('save-state').textContent='Сохраняем…';$('save-workspace').disabled=true;$('save-note').disabled=true;try{const result=await api('/api/workspaces'+(oldId?'/'+oldId:''),{method:oldId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(payload===originalPayload&&workspaceId===oldId){workspaceId=result.id;$('save-state').textContent=revision===currentRevision?'Сохранено на компьютере':'Есть несохранённые изменения';}await savedList();return true;}catch(error){$('save-state').textContent='Есть несохранённые изменения';status('Не удалось сохранить: '+error.message,true);if(isGuest())openAccount(true);return false;}finally{saving=false;$('save-workspace').disabled=false;$('save-note').disabled=false;}}
- async function preserve(){if(isGuest()&&$('save-state').textContent.includes('несохранённые'))return window.confirm('Перейти к другому набору без сохранения текущих изменений?');while($('save-state').textContent.includes('несохранённые'))if(!(await save()))return false;return true;}
- async function importFile(file,baseline=false){if(!file)return;const currentIntent=baseline?intent:++intent,request=baseline?++baselineRequest:++importRequest;try{if(file.size>3*1024*1024)throw Error('Поддерживается CSV до 3 МБ.');const csv=await file.text();if(request!==(baseline?baselineRequest:importRequest)||currentIntent!==intent)return;const data=math.parseCSV(csv);if(baseline){math.compareWindows(data,state.raw||state,Number($('group-count').value));payload.baseline=csv;$('baseline-name').textContent=file.name;dirty();renderChanges();status('Первое окно загружено. Можно сравнивать изменения.');}else{if(!(await preserve()))return;if(currentIntent!==intent)return;
-   const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
-   if(document.body.dataset.mlEnabled==='true'&&!isGuest()&&data.kind==='flows'){
-    status('Вычисляем эмбеддинги…');
-    const result=await api('/api/inference/embeddings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv})});
-    if(currentIntent!==intent||request!==importRequest)return;
-    stored.inferenceId=result.jobId;
-    stored.inference=result;
+ async function save(asCopy=false) {
+   if (isGuest()) { openAccount(true); return false; }
+   if (saving) { status('Подождите завершения сохранения.'); return false; }
+
+   saving = true;
+   const currentRevision = revision, oldId = workspaceId, originalPayload = payload;
+   const updateId = asCopy ? null : oldId;
+   const isCurrent = () => payload === originalPayload && workspaceId === oldId;
+   const name = $('workspace-name').value;
+   const copySuffix = ' — копия';
+   const data = {
+     ...payload,
+     name: asCopy ? Array.from(name).slice(0,120-copySuffix.length).join('').trimEnd()+copySuffix : name,
+   };
+   if (updateId && workspaceRevision) data.expectedRevision = workspaceRevision;
+   $('save-state').textContent = 'Сохраняем…';
+   for (const id of ['save-workspace','save-note','save-workspace-copy']) $(id).disabled = true;
+   try {
+     const result = await api('/api/workspaces'+(updateId ? '/'+updateId : ''), {
+       method:updateId ? 'PUT' : 'POST',
+       headers:{'Content-Type':'application/json'},
+       body:JSON.stringify(data),
+     });
+     if (isCurrent()) {
+       workspaceId = result.id;
+       workspaceRevision = result.revision ?? null;
+       $('save-workspace-copy').hidden = true;
+       if (asCopy && $('workspace-name').value === name) {
+         payload.name = data.name;
+         $('workspace-name').value = data.name;
+       }
+       $('save-state').textContent = revision === currentRevision
+         ? 'Сохранено на компьютере' : 'Есть несохранённые изменения';
+       if (asCopy) status('Правки сохранены в отдельный набор.');
+     }
+     await savedList().catch(error => {
+       if (payload === originalPayload) status('Набор сохранён. Не удалось обновить список: '+error.message,true);
+     });
+     return true;
+   } catch (error) {
+     if (!isCurrent()) return false;
+     $('save-state').textContent = 'Есть несохранённые изменения';
+     if (error.status === 409) {
+       $('save-workspace-copy').hidden = false;
+       status(error.message + ' Сохраните свои правки в копию.',true);
+     } else {
+       status('Не удалось сохранить: '+error.message,true);
+       if (isGuest()) openAccount(true);
+     }
+     return false;
+   } finally {
+     saving = false;
+     for (const id of ['save-workspace','save-note','save-workspace-copy']) $(id).disabled = false;
    }
-   openRequest++;baselineRequest++;install(data,stored);dirty();}}catch(error){if(request===(baseline?baselineRequest:importRequest)&&currentIntent===intent)status('Файл не загружен: '+error.message+' Рабочий набор сохранён.',true);}}
+ }
+ async function preserve(){if(isGuest()&&$('save-state').textContent.includes('несохранённые'))return window.confirm('Перейти к другому набору без сохранения текущих изменений?');while($('save-state').textContent.includes('несохранённые'))if(!(await save()))return false;return true;}
+ async function importFile(file, baseline=false) {
+  if (!file) return;
+  const currentIntent = baseline ? intent : ++intent;
+  const request = baseline ? ++baselineRequest : ++importRequest;
+  const isCurrent = () => currentIntent === intent &&
+    request === (baseline ? baselineRequest : importRequest);
+  try {
+   if (file.size > 3*1024*1024) throw Error('Поддерживается CSV до 3 МБ.');
+   const csv = await file.text();
+   if (!isCurrent()) return;
+   if (baseline) {
+    compareBaseline(csv);
+    payload.baseline=csv;
+    $('baseline-name').textContent=file.name;
+    dirty();
+    renderChanges();
+    status('Первое окно загружено. Можно сравнивать изменения.');
+    return;
+   }
+   const data = math.parseCSV(csv);
+   if (!(await preserve()) || !isCurrent()) return;
+   const stored={name:file.name.replace(/\.csv$/i,''),csv,baseline:'',notes:{},sample:false};
+   let fallback = '';
+   if (canEmbedFlows(data)) {
+    status('Вычисляем эмбеддинги…');
+    try {
+     const result = await requestEmbeddings(csv);
+     stored.inferenceId=result.jobId;
+     stored.inference=result;
+    } catch (error) {
+     if (!isCurrent()) return;
+     if (error.status === 401 || error.status === 403) throw error;
+     fallback = error.status === 422 || error.status === 413
+       ? 'Модель не смогла обработать этот CSV.' : 'Эмбеддинги модели сейчас недоступны.';
+    }
+    // The operator may have edited the previous workspace during inference.
+    if (!isCurrent() || !(await preserve()) || !isCurrent()) return;
+   }
+   openRequest++;
+   baselineRequest++;
+   install(data,stored);
+   dirty();
+   if (fallback) status(fallback + ' CSV загружен, используются локальные признаки активности.');
+  } catch (error) {
+   if (isCurrent()) status('Файл не загружен: ' + error.message + ' Текущий набор остался открыт.',true);
+  }
+ }
  function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- function exportCase(){const report={product:'CorgCode',dataset:payload.name,sample:payload.sample,device:selected.id,group:groups[state.dataset.indexOf(selected)]+1,activity:selected.activity||null,neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),observedContacts:contacts(state,selected.id),comparedWith:comparator.id,comparisonCosine:math.cosine(selected,comparator),operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',annotation:workflow.annotation(selected.id),limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.'};download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');}
+ function exportCase() {
+   const report = {
+     product:'CorgCode', dataset:payload.name, sample:payload.sample, device:selected.id,
+     source:groupSource(), model:state.model ?? null, dimensions:state.stats.dimensions,
+     group:groups[state.dataset.indexOf(selected)]+1,
+     activity:selected.activity||null,
+     neighbors:nearest().map(n=>({id:n.host.id,cosine:n.score})),
+     observedContacts:contacts(state,selected.id),
+     observedTrafficComparison:math.trafficComparisonRows(selected,comparator),
+     comparedWith:comparator.id, comparisonCosine:math.cosine(selected,comparator),
+     operatorNote:Object.prototype.hasOwnProperty.call(payload.notes,selected.id)?payload.notes[selected.id]:'',
+     annotation:workflow.annotation(selected.id),
+     limitation:'Профиль и группа не определяют роль или наличие атаки. Координаты карты условны.',
+   };
+   download(JSON.stringify(report,null,2),'corgcode-case.json','application/json;charset=utf-8');
+   status('Разбор сохранён в JSON: значения, соседи, контакты и заметка.');
+ }
  const sidebarToggle = $('toggle-sidebar');
  sidebarToggle.addEventListener('click', () => {
    const sidebar = $('workspace-sidebar');
@@ -308,7 +619,9 @@
  });
  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.view)));
  $('host-search').addEventListener('input',()=>{limit=30;renderList();});$('group-filter').addEventListener('change',()=>{limit=30;renderList();});$('more-hosts').addEventListener('click',()=>{limit+=30;renderList();});
- $('group-count').addEventListener('change',()=>{payload.settings.groupCount=Number($('group-count').value);dirty();groups=math.group(state.dataset,Number($('group-count').value));renderGroupOptions();select(selected.id);drawClusters();renderChanges();workflow.renderWatch();});
+ $('group-count').addEventListener('change',()=>{payload.settings.groupCount=Number($('group-count').value);dirty();refreshGroups();renderGroupOptions();select(selected.id);drawClusters();renderChanges();workflow.renderWatch();});
+ $('export-groups').addEventListener('click',exportGroups);
+ $('refresh-embeddings').addEventListener('click',refreshEmbeddings);
  for(const name of ['similar','traffic'])$('mode-'+name).addEventListener('click',()=>{mode=name;zoom=1;pan={x:0,y:0};drawNetwork();renderNeighbors();});
  $('compare-host').addEventListener('change',()=>{comparator=state.dataset.find(h=>h.id===$('compare-host').value);renderCase();});$('operator-note').addEventListener('input',()=>{payload.notes={...payload.notes,[selected.id]:$('operator-note').value};dirty();});$('workspace-name').addEventListener('input',()=>{payload.name=$('workspace-name').value;dirty();});
  const helpKey = 'corgcode-context-help';
@@ -325,13 +638,13 @@
  $('change-scenario').addEventListener('click',openChangeScenario);
  $('compare-periods').addEventListener('click',()=>view('changes'));
  $('to-contacts').addEventListener('click',()=>view('contacts'));$('contact-search').addEventListener('input',renderContactTable);$('contact-order').addEventListener('change',renderContactTable);$('export-contacts').addEventListener('click',exportContacts);
- $('to-case').addEventListener('click',()=>view('case'));$('save-workspace').addEventListener('click',save);$('save-note').addEventListener('click',save);$('sample-button').addEventListener('click',async()=>{if(await preserve())openSample();});$('import-button').addEventListener('click',()=>$('current-file').click());$('baseline-button').addEventListener('click',()=>$('baseline-file').click());$('current-file').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});$('baseline-file').addEventListener('change',e=>{importFile(e.target.files[0],true);e.target.value='';});$('export-case').addEventListener('click',exportCase);
+ $('to-case').addEventListener('click',()=>view('case'));$('save-workspace').addEventListener('click',()=>save());$('save-note').addEventListener('click',()=>save());$('save-workspace-copy').addEventListener('click',()=>save(true));$('sample-button').addEventListener('click',async()=>{if(await preserve())openSample();});$('import-button').addEventListener('click',()=>$('current-file').click());$('baseline-button').addEventListener('click',()=>$('baseline-file').click());$('current-file').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});$('baseline-file').addEventListener('change',e=>{importFile(e.target.files[0],true);e.target.value='';});$('export-case').addEventListener('click',exportCase);
  $('open-workspaces').addEventListener('click',()=>{if(isGuest()){openAccount();return;}$('workspaces-dialog').showModal();savedList().catch(error=>status(error.message,true));});$('close-workspaces').addEventListener('click',()=>$('workspaces-dialog').close());$('mobile-help').addEventListener('click',()=>{$('workspaces-dialog').close();$('help-dialog').showModal();});
  $('open-help').addEventListener('click',()=>$('help-dialog').showModal());$('close-help').addEventListener('click',()=>$('help-dialog').close());
  $('zoom-in').addEventListener('click',()=>{zoom=Math.min(4,zoom*1.25);drawNetwork();});$('zoom-out').addEventListener('click',()=>{zoom=Math.max(.5,zoom/1.25);drawNetwork();});$('zoom-reset').addEventListener('click',()=>{zoom=1;pan={x:0,y:0};drawNetwork();});
  const network=$('network');network.addEventListener('pointerdown',e=>{if(e.button!==0||e.pointerType==='touch')return;drag={x:e.clientX,y:e.clientY,pan:{...pan}};dragged=false;});network.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)dragged=true;if(!dragged)return;network.setPointerCapture?.(e.pointerId);const rect=network.getBoundingClientRect(),width=innerWidth<700?360:760;pan={x:drag.pan.x-dx/rect.width*width/zoom,y:drag.pan.y-dy/rect.width*width/zoom};network.classList.add('is-dragging');drawNetwork();});const endDrag=()=>{drag=null;network.classList.remove('is-dragging');setTimeout(()=>dragged=false,0);};network.addEventListener('pointerup',endDrag);network.addEventListener('pointercancel',endDrag);let mobile=innerWidth<700;window.addEventListener('resize',()=>{const next=innerWidth<700;if(next!==mobile){mobile=next;zoom=1;pan={x:0,y:0};drawNetwork();}});
  window.addEventListener('beforeunload',e=>{if($('save-state').textContent.includes('несохранённые')){e.preventDefault();e.returnValue='';}});
- workflow=window.createCorgWorkflow(()=>({state,selected,comparator,groups,mode,payload,math,element,select,view,dirty,status,download,nearest,contacts,renderList,renderChanges,hostName}));
+ workflow=window.createCorgWorkflow(()=>({state,selected,comparator,groups,mode,payload,math,element,select,view,dirty,status,download,nearest,contacts,renderList,renderChanges,hostName,groupSource,comparisonSource}));
  if(siteMode){
   $('site-login').addEventListener('click',()=>openAccount());
   $('site-register').addEventListener('click',()=>openAccount(false,true));

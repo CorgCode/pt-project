@@ -245,9 +245,7 @@
 
 .lab-comparison.model-based > .comparison-grid,
 .lab-comparison.model-based > .pair-readout,
-.lab-comparison.model-based > .explanation,
-.lab-comparison.model-based > .pair-context,
-.lab-comparison.model-based > .fingerprint-details {
+.lab-comparison.model-based > .pair-context {
   display: none;
 }
 .pair-shap > h3 {
@@ -259,3 +257,8 @@
 .pair-shap [hidden] {
   display: none;
 }
+
+.pair-groups-summary{margin:0 0 32px;max-width:780px;}
+
+.pair-grouping{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:24px;font-size:13px;}
+.pair-grouping select{max-width:100%;min-height:44px;padding:12px;border:1px solid var(--model-line);border-radius:8px;background:var(--model-clear);color:inherit;font:inherit;}

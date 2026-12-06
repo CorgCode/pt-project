@@ -172,6 +172,23 @@ as `{"version":"v1","files":{"checkpoint.bin":"<sha256>"}}`; set
 External adapters cannot start without a verified manifest. Measure the full
 Plus package and its RAM before activating it on the VPS.
 
+The browser smoke test can exercise a separately running candidate before a
+release. Set `PT_TEST_DATABASE_URL` to an empty test database. Run this from
+`noomo-ui` with the browser test dependencies installed.
+
+```bash
+PT_TEST_INFERENCE_URL=http://127.0.0.1:8001/v1/predict \
+PT_TEST_CANDIDATE_CSV=/path/to/candidate-smoke.csv \
+PT_TEST_CANDIDATE_VERSION=your-version \
+PT_TEST_CANDIDATE_MANIFEST_SHA256=your-manifest-sha256 \
+npx playwright test candidate-model.spec.cjs
+```
+
+The check compares the reported version, input digest and optional manifest
+digest, checks that the group export contains every host, then verifies that PostgreSQL restores
+the exact vectors and provenance. Use a CSV accepted by the candidate. A run
+with `traffic-profile-v1` or `traffic-volume-v1` can omit the manifest digest.
+
 For a host-local inference image, put the tested inference Quadlet in
 `~/.local/share/pt-<environment>/local-inference.container` and its Podman image
 ID in `local-inference.image-id` in the same directory. Use an image tag under

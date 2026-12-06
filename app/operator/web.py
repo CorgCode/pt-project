@@ -19,7 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
 from .accounts import Accounts, COOKIE, SESSION_TTL
-from .server import ASSETS, MAX_BODY, SITE, STATIC, Store, render_auth_page
+from .server import ASSETS, MAX_BODY, SITE, STATIC, Store, WorkspaceConflict, render_auth_page
 
 STATIC_DIRS = {
     "_nuxt", "audio", "fonts", "hdri", "images", "models", "textures", "vendor",
@@ -222,13 +222,13 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
                 return error(413, "Набор слишком большой.")
             body.extend(chunk)
         storage = await run_in_threadpool(store, account)
-        if key is not None and await run_in_threadpool(storage.get, key) is None:
-            return error(404, "Набор не найден.")
         try:
-            ident = await run_in_threadpool(storage.save, json.loads(body), key)
+            saved = await run_in_threadpool(storage.save_versioned, json.loads(body), key)
+        except WorkspaceConflict as exc:
+            return error(409, str(exc))
         except (ValueError, UnicodeError) as exc:
             return error(400, str(exc))
-        return {"id": ident} if ident else error(404, "Набор не найден.")
+        return saved if saved else error(404, "Набор не найден.")
 
     if inference_url:
         def run_inference(body, digest=None):

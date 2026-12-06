@@ -78,3 +78,85 @@ def test_committed_example_is_real_leader_and_locally_additive():
     assert result["outputs"]["nearest_margin"]["value"] > 0
     for output in result["outputs"].values():
         assert output["base_value"] + sum(row["value"] for row in output["contributions"]) == pytest.approx(output["value"], abs=1e-10)
+
+
+def test_background_sample_averages_reference_games_and_distance(prepared):
+    encoder = TrafficEncoder()
+    updates = []
+    result = explain_pair(encoder, prepared, "a", "b", progress=lambda done, total: updates.append((done, total)))
+    assert updates[-1] == (result["model_calls"], result["model_calls"])
+    singles = [explain_pair(TrafficEncoder(), prepared, "a", "b", reference=host)
+               for host in result["background_hosts"]]
+    assert set(result["background_hosts"]) == {"c", "d"}
+    assert result["background_size"] == 2
+    assert result["model_calls"] == len(encoder.observations)
+    for key, output in result["outputs"].items():
+        assert output["base_value"] == pytest.approx(np.mean([x["outputs"][key]["base_value"] for x in singles]))
+        assert [x["value"] for x in output["contributions"]] == pytest.approx(
+            np.mean([[x["value"] for x in item["outputs"][key]["contributions"]] for item in singles], axis=0))
+        assert output["base_value"] + sum(x["value"] for x in output["contributions"]) == pytest.approx(output["value"])
+    cosine, distance = result["outputs"]["pair_cosine"], result["outputs"]["pair_distance"]
+    assert distance["value"] == pytest.approx(1 - cosine["value"])
+    assert distance["base_value"] == pytest.approx(1 - cosine["base_value"])
+    assert [x["value"] for x in distance["contributions"]] == pytest.approx([-x["value"] for x in cosine["contributions"]])
+    assert result["traffic"]["reference"][0]["flows"] == pytest.approx(
+        np.mean([item["traffic"]["reference"][0]["flows"] for item in singles]))
+
+
+def test_exact_explainer_only_receives_occupied_channels(prepared, monkeypatch):
+    import shap
+    sizes = []
+    exact = shap.ExactExplainer
+
+    def record(model, background, **kwargs):
+        sizes.append(background.shape[1])
+        return exact(model, background, **kwargs)
+
+    monkeypatch.setattr(shap, 'ExactExplainer', record)
+    result = explain_pair(TrafficEncoder(), prepared, 'a', 'b', reference='c')
+    assert sizes == [3]
+    assert result['active_group_keys'] == [0, 1, 5]
+    assert result['active_group_count'] == 3
+    assert result['group_count'] == 8
+    assert result['model_calls'] == 2 ** 3
+    # Stable wire keys do not turn the excluded empty channels into SHAP players.
+    assert [row['key'] for row in result['outputs']['pair_cosine']['contributions']] == list(range(8))
+
+
+def test_channels_cover_incident_rows_once_including_other_protocols_and_self_flows():
+    flows = pd.DataFrame({'src': ['a'] * 4 + ['b'] * 4 + ['a', 'b'],
+                          'dst': ['b'] * 4 + ['a'] * 4 + ['a', 'c'],
+                          'proto': ['TCP', '17', '1', 'GRE'] * 2 + ['58', 'TCP']})
+    assert channels(flows, 'a').tolist() == list(range(8)) + [2, -1]
+
+
+def test_service_groups_respect_ports_transport_and_anonymization():
+    flows = pd.DataFrame({'src': ['a'] * 10 + ['b'], 'dst': ['b'] * 10 + ['a'],
+                          'proto': ['TCP','17','TCP','UDP','TCP','UDP','ICMP','TCP','TCP','UDP','TCP'],
+                          'dst_port': ['53','88','443','443','3389','514','443','514','Port00443','65000','22']})
+    assert channels(flows, 'a', 'service').tolist() == [0,0,1,1,2,0,3,2,3,3,6]
+    with pytest.raises(ValueError):
+        channels(flows, 'a', 'unknown')
+
+
+def test_service_shap_changes_partition_without_changing_model_output(prepared):
+    protocol = explain_pair(TrafficEncoder(), prepared, 'a', 'b', grouping='protocol')
+    service = explain_pair(TrafficEncoder(), prepared, 'a', 'b', grouping='service')
+    assert service['grouping'] == 'service'
+    assert service['background_hosts'] == protocol['background_hosts']
+    assert service['embeddings'] == protocol['embeddings']
+    for key, output in service['outputs'].items():
+        assert output['value'] == pytest.approx(protocol['outputs'][key]['value'])
+        assert output['base_value'] + sum(row['value'] for row in output['contributions']) == pytest.approx(output['value'])
+    assert service['traffic']['a'][0]['ports'] == ['53']
+    assert 'инфраструктура' in service['outputs']['pair_cosine']['contributions'][0]['label']
+
+
+def test_comparison_uses_the_same_seeded_pairs_and_backgrounds(prepared):
+    from experiments.model_explanations import compare_groupings
+    result = compare_groupings(TrafficEncoder(), prepared, count=2)
+    assert len(result['pairs']) == 2
+    assert set(result['summary']) == {'service', 'protocol'}
+    assert all(len(value['mean_absolute_contributions']['nearest_margin']) == 8 for value in result['summary'].values())
+    with pytest.raises(ValueError, match='Not enough observed hosts'):
+        compare_groupings(TrafficEncoder(), prepared, count=40)

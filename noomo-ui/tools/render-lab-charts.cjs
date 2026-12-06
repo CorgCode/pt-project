@@ -11,7 +11,7 @@ for(const [i,c]of configs.entries()){
  const canvas=createCanvas(i===0?1040:800,i===0?600:500);
  c.plugins??=[];c.plugins.unshift({id:'preview-background',beforeDraw(c){c.ctx.save();c.ctx.fillStyle='#d2d9e9';c.ctx.fillRect(0,0,c.width,c.height);c.ctx.restore();}});
  c.options.responsive=false;c.options.animation=false;delete c.options.onClick;c.options.plugins.tooltip.enabled=false;
- const chart=new Chart(canvas,c);fs.writeFileSync(path.join(output,['lab-neighbors.png','lab-features.png'][i]),canvas.toBuffer('image/png'));chart.destroy();
+ const chart=new Chart(canvas,c);fs.writeFileSync(path.join(output,'lab-features.png'),canvas.toBuffer('image/png'));chart.destroy();
 }
 (async()=>{
  const css=style.textContent,variables=Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/g)].map(m=>[m[1],m[2]]));
@@ -28,5 +28,5 @@ for(const [i,c]of configs.entries()){
  }
  const art=w.document.getElementById('soc-overview').cloneNode(true),artStyle=w.document.createElementNS('http://www.w3.org/2000/svg','style');artStyle.textContent=resolved;art.prepend(artStyle);art.setAttribute('xmlns','http://www.w3.org/2000/svg');art.setAttribute('width','520');art.setAttribute('height','440');
  const artImage=await loadImage(Buffer.from(art.outerHTML)),artCanvas=createCanvas(520,440),artContext=artCanvas.getContext('2d');artContext.fillStyle='#d2d9e9';artContext.fillRect(0,0,520,440);artContext.drawImage(artImage,0,0);fs.writeFileSync(path.join(output,'lab-soc-overview.png'),artCanvas.toBuffer('image/png'));
- dom.window.close();console.log('Rendered 2 Chart.js charts, desktop/mobile neighborhood two-window diagrams and SOC overview to',output);
+ dom.window.close();console.log('Rendered the feature chart, desktop/mobile neighborhood two-window diagrams and SOC overview to',output);
 })().catch(error=>{console.error(error);process.exitCode=1;});

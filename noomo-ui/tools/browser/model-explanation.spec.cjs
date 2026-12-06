@@ -9,12 +9,23 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
-  await root.getByRole('button', { name: /Разобрать реальную пару LANL/ }).click();
+  // The actual model example opens by default; no manual switch from synthetic data.
+  await expect(page.locator('#lab-summary')).toContainText('координат эмбеддинга');
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
-  await expect(root).toContainText('multiday_codebook');
+  await expect(page.locator('#lab-status')).toBeHidden();
+  await expect(page.locator('#dataset-description, .pair-provenance')).toHaveCount(0);
+  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await expect(root.locator('.pair-protocol-row')).toHaveCount(2);
+  const downloadGap = await page.locator('#download-sample').evaluate(node =>
+    node.getBoundingClientRect().top - document.querySelector('#lab-summary').getBoundingClientRect().bottom);
+  expect(downloadGap).toBeGreaterThanOrEqual(24);
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,0025/);
+  await root.getByLabel('Величина для SHAP-объяснения').selectOption('pair_distance');
   await expect(root).toContainText('1 из 117');
-  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,4153/);
+  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,5847/);
   await expect(root).toContainText('265');
+  await expect(root).toContainText('сближает');
+  await expect(root).toContainText('разводит');
   await expect(root).toContainText(/1\s?455/);
   const axisSize = await root.locator('.pair-axis').first().evaluate(node =>
     parseFloat(getComputedStyle(node).fontSize) * node.getScreenCTM().a);
@@ -56,4 +67,82 @@ test('invalid SHAP values produce an error instead of a convincing plot', async 
   await page.locator('#load-model-explanation').click();
   await expect(page.locator('#model-attribution [role="status"]')).toContainText('не складываются');
   await expect(page.locator('#model-attribution .pair-result')).toBeHidden();
+});
+
+for (const width of [375, 1440]) test(`concise lab keeps navigation and comparison usable at ${width}px`, async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/demo/');
+  await expect(page.locator('.lab-intro-copy p')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Открыть пример', exact: false })).toBeInViewport();
+  await expect(page.locator('#lab-neighbors-chart, #profile-fingerprint, .lab-entry')).toHaveCount(0);
+  await expect(page.locator('.lab-boundary')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('lab-intro.png') });
+  await expect(page.locator('#model-attribution .pair-result')).toBeVisible();
+  const gap = await page.locator('#group-summary').evaluate(node => parseFloat(getComputedStyle(node).paddingTop));
+  expect(gap).toBeGreaterThanOrEqual(24);
+  await page.locator('[data-preset=flows]').click();
+  const nav = page.getByRole('navigation', { name: 'Разделы лаборатории' });
+  await nav.getByRole('link', { name: 'Контакты', exact: true }).click();
+  await expect(page.locator('#view-traffic')).toHaveAttribute('aria-pressed', 'true');
+  await nav.getByRole('link', { name: 'Сравнение', exact: true }).click();
+  await expect(page.locator('#compare-title')).toBeInViewport();
+  await expect(page.locator('#lab-features-chart')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('lab-comparison.png') });
+  await nav.getByRole('link', { name: 'Изменения', exact: true }).click();
+  await expect(page.locator('#changes h2')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(errors).toEqual([]);
+});
+
+test('occupied groups remain in the composition table even when SHAP is zero', async ({ page }) => {
+  const data = structuredClone(real);
+  for (const output of Object.values(data.outputs)) {
+    const group = output.contributions.find(row => row.key === 6);
+    output.contributions[0].value += group.value;
+    group.value = 0;
+  }
+  await page.route('**/model/assets/leader-day90-pair.json', route => route.fulfill({ json: data }));
+  await page.goto('/demo/');
+  const root = page.locator('#model-attribution');
+  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await root.locator('.pair-method summary').click();
+  await expect(root.locator('tbody tr')).toHaveCount(5);
+  const row = root.getByRole('row', { name: /Входящий ICMP/ });
+  await expect(row.locator('td').nth(0)).toHaveText('2');
+  await expect(row.locator('td').nth(2)).toHaveText('0');
+  await expect(row.locator('td').nth(3)).toHaveText('0');
+  await expect(root.getByRole('row', { name: /Исходящий ICMP/ })).toHaveCount(0);
+});
+
+test('new SHAP requests forward the chosen grouping without relabelling the saved example', async ({ page }) => {
+  await page.goto('/demo/');
+  const grouping = page.getByLabel('Группировка для SHAP', { exact: true });
+  await expect(page.locator('.pair-result')).toBeVisible();
+  await expect(grouping).toHaveValue('protocol');
+  await expect(grouping).toBeDisabled();
+  const ids = [real.a, real.b, real.runner];
+  const csv = 'src,dst,proto,dst_port,bytes,packets,ts,src_port,duration,resp_bytes,resp_packets\n' +
+    `${ids[0]},${ids[1]},6,443,100,1,1,50000,1,20,1\n${ids[1]},${ids[2]},17,53,100,1,2,50001,1,20,1`;
+  await page.locator('#csv-file').setInputFiles({ name: 'traffic.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(grouping).toBeEnabled();
+  await expect(grouping).toHaveValue('service');
+  await page.route('**/api/inference/embeddings', route => route.fulfill({ json: {
+    dataset: real.embeddings.filter(row => ids.includes(row.id)), kind: 'vectors',
+    stats: { hosts: 3, dimensions: 896 }, provenance: real.model,
+  }}));
+  await page.locator('#encode-model-pair').click();
+  await expect(page.locator('#calculate-model-pair')).toBeEnabled();
+  const choices = [];
+  await page.route('**/api/explanations', route => {
+    choices.push(route.request().postDataJSON().grouping);
+    return route.fulfill({ status: 503, json: { error: 'Test checks the request only' } });
+  });
+  await page.locator('#calculate-model-pair').click();
+  await expect(page.locator('#model-attribution .pair-status')).toContainText('Test checks');
+  await grouping.selectOption('protocol');
+  await page.locator('#calculate-model-pair').click();
+  await expect.poll(() => choices.length).toBe(2);
+  expect(choices).toEqual(['service', 'protocol']);
 });

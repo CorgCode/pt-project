@@ -266,7 +266,8 @@ def _sha(path: Path) -> str | None:
 
 
 def run(embeddings_path: Path, reference_dir: Path, method: str, split: str | None = None,
-        n_boot: int = 0, seed: int = 0, fit_reference_dir: Path | None = None) -> dict:
+        n_boot: int = 0, seed: int = 0, fit_reference_dir: Path | None = None, *,
+        include_diagnostics: bool = True) -> dict:
     emb_full = load_embeddings(embeddings_path, "host_id", "emb_")
     emb = emb_full
     reference_dir = Path(reference_dir)
@@ -312,6 +313,8 @@ def run(embeddings_path: Path, reference_dir: Path, method: str, split: str | No
                   Path(fit_reference_dir) if fit_reference_dir else None, result)
     summary = []
     for m in METRICS:
+        if not include_diagnostics and m.key in {"tikhon", "triplet_accuracy"}:
+            continue
         keys = (m.key, *m.also)
         reason = None
         if not any((reference_dir / f).exists() for f in m.needs):
