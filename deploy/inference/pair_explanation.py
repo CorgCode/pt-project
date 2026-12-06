@@ -1,6 +1,6 @@
 """Contrastive group SHAP of the frozen encoder's pair cosine and retrieval margin.
 
-Each player is a complete direction/protocol traffic channel, not an embedding
+Each player is a complete direction/category traffic channel, not an embedding
 coordinate. Background traffic comes from an explicit sample of observed reference
 devices in the same window. No surrogate is fitted and no model is retrained.
 """
@@ -15,6 +15,34 @@ PROTOCOLS = ("TCP", "UDP", "ICMP", "OTHER")
 LABELS = [f"{direction} {protocol}" for direction in ("Исходящий", "Входящий")
           for protocol in ("TCP", "UDP", "ICMP", "другой трафик")]
 
+SERVICE_PORTS = {"53": 0, "88": 0, "389": 0, "636": 0, "445": 0, "135": 0,
+                 "123": 0, "137": 0, "138": 0, "139": 0, "161": 0, "162": 0, "427": 0, "514": 0,
+                 "80": 1, "443": 1, "8080": 1, "22": 2, "3389": 2, "23": 2}
+SERVICE_NAMES = ("Инфраструктура", "Веб", "Удалённый доступ", "Прочее")
+
+
+def group_labels(grouping):
+    if grouping == "protocol":
+        return LABELS
+    if grouping == "service":
+        return [f"{direction} · {category.lower()}" for direction in ("Исх.", "Вх.")
+                for category in SERVICE_NAMES]
+    raise ValueError("Unknown traffic grouping")
+
+
+def categories(flows, grouping):
+    protocols = flows.proto.map(protocol)
+    if grouping == "protocol":
+        return protocols.map(dict(zip(PROTOCOLS, range(4)))).to_numpy()
+    if grouping == "service":
+        # Never turn an anonymized token like Port00443 into the real port 443.
+        numbers = flows.dst_port.astype(str).str.strip()
+        ports = numbers.map(SERVICE_PORTS).fillna(3).astype(int)
+        # IANA: UDP/514 is syslog; TCP/514 is remote shell.
+        ports = ports.mask(numbers.eq("514") & protocols.eq("TCP"), 2)
+        return ports.where(protocols.isin(("TCP", "UDP")), 3).to_numpy()
+    raise ValueError("Unknown traffic grouping")
+
 
 def protocol(value):
     value = str(value).strip().upper()
@@ -22,23 +50,23 @@ def protocol(value):
         value, value if value in PROTOCOLS else "OTHER")
 
 
-def channels(flows, host):
+def channels(flows, host, grouping="protocol"):
     """Partition every incident row once, including self-flows in outgoing."""
     direction = np.where(flows.src.astype(str).eq(host), 0,
                          np.where(flows.dst.astype(str).eq(host), 1, -1))
-    protocols = flows.proto.map(protocol).map(dict(zip(PROTOCOLS, range(4)))).to_numpy()
-    return np.where(direction < 0, -1, direction * 4 + protocols)
+    return np.where(direction < 0, -1, direction * 4 + categories(flows, grouping))
 
 
-def traffic_summary(flows, host):
-    groups = channels(flows, host)
+def traffic_summary(flows, host, grouping="protocol"):
+    groups = channels(flows, host, grouping)
     rows = []
-    for index, label in enumerate(LABELS):
+    for index, label in enumerate(group_labels(grouping)):
         part = flows.loc[groups == index]
         outgoing = index < 4
         sent = "bytes" if outgoing else "resp_bytes"
         received = "resp_bytes" if outgoing else "bytes"
-        rows.append({"key": index, "label": label, "protocol": PROTOCOLS[index % 4],
+        rows.append({"key": index, "label": label, **({"protocol": PROTOCOLS[index % 4]} if grouping == "protocol" else {"service": SERVICE_NAMES[index % 4]}),
+                     "ports": part.dst_port.astype(str).value_counts().head(5).index.tolist(),
                      "direction": "outgoing" if outgoing else "incoming", "flows": len(part),
                      "sent_bytes": float(part[sent].sum()), "received_bytes": float(part[received].sum()),
                      "packets": float(part["packets"].sum() + part["resp_packets"].sum()),
@@ -64,8 +92,9 @@ def reference_host(flows, hosts, first, second):
 
 
 class PairGame:
-    def __init__(self, adapter, prepared, first, second, *, reference=None, progress=None, original=None):
+    def __init__(self, adapter, prepared, first, second, *, reference=None, progress=None, original=None, grouping="protocol"):
         self.adapter = adapter
+        self.grouping = grouping
         self.flows, self.hosts, self.start, self.end = prepared
         if first == second or not {first, second} <= set(self.hosts):
             raise ValueError("Select two different observed hosts")
@@ -73,8 +102,8 @@ class PairGame:
         self.reference = reference or reference_host(self.flows, self.hosts, first, second)
         if self.reference not in self.hosts or self.reference in (first, second):
             raise ValueError("Reference must be another observed host")
-        groups = channels(self.flows, first)
-        reference_groups = channels(self.flows, self.reference)
+        groups = channels(self.flows, first, grouping)
+        reference_groups = channels(self.flows, self.reference, grouping)
         self.context = self.flows.loc[groups < 0].copy()
         self.actual = [self.flows.loc[groups == index].copy() for index in range(8)]
         self.background = []
@@ -147,7 +176,8 @@ class PairGame:
         return self.predict(full)
 
 
-def explain_pair(adapter, prepared, first, second, *, reference=None, progress=None):
+def explain_pair(adapter, prepared, first, second, *, reference=None, progress=None, grouping="protocol"):
+    labels = group_labels(grouping)
     import shap
     refs = [reference] if reference is not None else reference_hosts(prepared[0], prepared[1], first, second)
     games, estimates = [], []
@@ -160,7 +190,7 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
             progress(calls, total)
 
     for host in refs:
-        game = PairGame(adapter, prepared, first, second, reference=host, progress=advance, original=games[0] if games else None)
+        game = PairGame(adapter, prepared, first, second, reference=host, progress=advance, original=games[0] if games else None, grouping=grouping)
         games.append(game)
     total = 1 + sum(2 ** len(game.active) - 1 for game in games)
     if progress:
@@ -168,7 +198,7 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
     for game in games:
         size = len(game.active)
         explainer = shap.ExactExplainer(game.predict_active, np.zeros((1, size)),
-                                        feature_names=[LABELS[index] for index in game.active])
+                                        feature_names=[labels[index] for index in game.active])
         estimate = explainer(np.ones((1, size)), max_evals=2 ** size)
         # Preserve stable channel IDs in the API; excluded dummy players have zero contribution.
         expanded = np.zeros((8, 3))
@@ -186,24 +216,25 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
     rank = next(index + 1 for index, row in enumerate(game.ranking) if row["id"] == second)
     active = sorted({index for game in games for index in game.active})
     payload = {"schema": "pair-shap/1", "method": "exact_group_shap", "explainer": "shap.ExactExplainer",
+               "grouping": grouping, "grouping_version": grouping + "-direction-v1",
                "explainer_version": shap.__version__, "background_size": len(refs), "background_hosts": refs, "model": dict(adapter.metadata),
                "a": first, "b": second, "reference": game.reference, "runner": game.runner,
                "rank": rank, "ranking": game.ranking, "population": list(game.hosts),
                "embeddings": game.original_rows,
                "background_policy": "equal-weight observed median-profile reference devices, same window; only A's traffic replaced",
-               "masking": "nonempty complete direction/protocol traffic channels; other traffic, hosts and window fixed",
+               "masking": "nonempty complete direction/category traffic channels; other traffic, hosts and window fixed",
                "model_calls": calls, "group_count": 8, "active_group_count": len(active), "active_group_keys": active,
                "outputs": {name: {"base_value": float(baseline[index]), "value": float(actual[index]),
                                   "additivity_error": float(residual[index]),
                                   "contributions": [{"key": group, "label": label, "value": float(values[group, index])}
-                                                    for group, label in enumerate(LABELS)]}
+                                                    for group, label in enumerate(labels)]}
                            for index, name in enumerate(("pair_cosine", "nearest_margin", "pair_distance"))},
-               "traffic": {"a": traffic_summary(game.flows, first), "b": traffic_summary(game.flows, second),
-                           "reference": traffic_summary(game.flows, game.reference)},
+               "traffic": {"a": traffic_summary(game.flows, first, grouping), "b": traffic_summary(game.flows, second, grouping),
+                           "reference": traffic_summary(game.flows, game.reference, grouping)},
                "note": "Group contributions relative to this reference traffic; not causal effects or independent per-field importances."}
-    summaries = [traffic_summary(game.flows, host) for host in refs]
+    summaries = [traffic_summary(game.flows, host, grouping) for host in refs]
     payload["traffic"]["reference"] = [
-        {**rows[0], **{key: float(np.mean([row[key] for row in rows]))
+        {**rows[0], "ports": sorted({port for row in rows for port in row["ports"]})[:8], **{key: float(np.mean([row[key] for row in rows]))
                       for key in ("flows", "sent_bytes", "received_bytes", "packets", "peers")}}
         for rows in zip(*summaries, strict=True)
     ]

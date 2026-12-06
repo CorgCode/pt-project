@@ -33,7 +33,7 @@ class BlockingEncoder(ContractEncoder):
     def validate_output(self, prepared, items):
         assert [row["id"] for row in items] == prepared[1]
 
-    def explain_pair(self, prepared, first, second, progress):
+    def explain_pair(self, prepared, first, second, progress, grouping="service"):
         # Only the spawned child blocks; the predict instance must remain free.
         if os.getpid() != int((self.directory / "parent-pid").read_text()):
             (self.directory / "worker-pid").write_text(str(os.getpid()))
@@ -43,7 +43,7 @@ class BlockingEncoder(ContractEncoder):
                 if monotonic() > deadline:
                     raise RuntimeError("test release timed out")
                 sleep(.01)
-        return super().explain_pair(prepared, first, second, progress)
+        return super().explain_pair(prepared, first, second, progress, grouping=grouping)
 
 
 def load(artifacts, version):

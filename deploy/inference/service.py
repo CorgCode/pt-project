@@ -100,12 +100,15 @@ async def start_explanation(request: Request):
         payload = json.loads(body)
         csv = input_csv(payload)
         first, second = payload["a"], payload["b"]
+        grouping = payload.get("grouping", "protocol")
+        if grouping not in ("service", "protocol"):
+            raise ValueError("Invalid grouping")
         if (not all(isinstance(host, str) and 0 < len(host) <= 500 for host in (first, second))
                 or first == second):
             raise ValueError("Invalid pair")
     except (ValueError, KeyError, TypeError, RecursionError):
         return JSONResponse({"error": "Expected CSV and two host IDs"}, status_code=422)
-    fingerprint = (csv_digest(csv), first, second, app.state.version, app.state.manifest_digest)
+    fingerprint = (csv_digest(csv), first, second, app.state.version, app.state.manifest_digest, grouping)
     jobs = app.state.explanation_jobs
     for key in list(jobs):
         if monotonic() - jobs[key]["created"] > 3600 and jobs[key]["status"] != "running":
@@ -127,7 +130,7 @@ async def start_explanation(request: Request):
     async def compute():
         try:
             async with asyncio.timeout(900):
-                result = await worker.compute(csv, first, second, progress)
+                result = await worker.compute(csv, first, second, progress, grouping=grouping)
             result["input_sha256"] = fingerprint[0]
             result["artifact_manifest_sha256"] = app.state.manifest_digest
             result.pop("sha256", None)

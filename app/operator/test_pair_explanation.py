@@ -25,7 +25,7 @@ class ContractEncoder:
     def preprocess(self, csv):
         return None, ["a", "b", "c"], 0, 10
 
-    def explain_pair(self, prepared, first, second, progress):
+    def explain_pair(self, prepared, first, second, progress, grouping="service"):
         progress(1, 1)
         values = {"a": [1., 0.], "b": [.4, math.sqrt(.84)], "c": [.1, math.sqrt(.99)]}
         items = [{"id": host, "v": vector + [0.] * 894, "norm": 1.} for host, vector in values.items()]
@@ -33,7 +33,7 @@ class ContractEncoder:
                          "contributions": [{"key": i, "label": f"Group {i}", "value": value if i == 0 else 0.}
                                            for i in range(8)]}
                    for key, value in [("pair_cosine", .4), ("nearest_margin", .3)]}
-        return {"schema": "pair-shap/1", "method": "exact_group_shap", "model": self.metadata,
+        return {"schema": "pair-shap/1", "method": "exact_group_shap", "grouping": grouping, "model": self.metadata,
                 "a": first, "b": second, "reference": "c", "runner": "c", "population": ["a", "b", "c"],
                 "embeddings": items, "rank": 1, "model_calls": 1, "outputs": outputs,
                 "ranking": [{"id": "b", "cosine": .4}, {"id": "c", "cosine": .1}]}
@@ -42,10 +42,10 @@ class ContractEncoder:
 class ContractWorker:
     busy = False
 
-    async def compute(self, csv, first, second, progress):
+    async def compute(self, csv, first, second, progress, grouping="service"):
         encoder = model_app.state.adapter
         prepared = encoder.preprocess(csv)
-        return encoder.explain_pair(prepared, first, second, progress)
+        return encoder.explain_pair(prepared, first, second, progress, grouping=grouping)
 
     def close(self):
         pass
@@ -84,6 +84,15 @@ def test_async_service_caches_without_taking_predict_lock(monkeypatch):
         assert not model_app.state.lock.locked()
         cached = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b"}).json()
         assert cached["id"] == first.json()["id"]
+        changed = client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b", "grouping": "service"})
+        assert changed.status_code == 202
+        assert changed.json()["id"] != first.json()["id"]
+        other = wait_result(client, "/v1/explanations/" + changed.json()["id"]).json()["result"]
+        assert other["grouping"] == "service"
+        assert result["result"]["grouping"] == "protocol"
+        with pytest.raises(ValueError, match="grouping"):
+            validate_explanation(other, {**ticket, "grouping": "protocol"})
+        assert client.post("/v1/explanations", json={"csv": CSV, "a": "a", "b": "b", "grouping": "unknown"}).status_code == 422
         damaged = copy.deepcopy(result["result"])
         damaged["outputs"]["pair_cosine"]["value"] += .1
         with pytest.raises(ValueError):
@@ -108,7 +117,7 @@ def test_gateway_auth_origin_owner_and_verified_model_result(tmp_path, monkeypat
                 raise urllib.error.HTTPError(request.full_url, response.status_code, "model error", {}, None)
             return io.BytesIO(response.content)
         monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen", upstream)
-        payload = {"csv": CSV, "a": "a", "b": "b"}
+        payload = {"csv": CSV, "a": "a", "b": "b", "grouping": "service"}
         headers = {"Origin": ORIGIN}
         assert one.post("/api/explanations", json=payload, headers=headers).status_code == 401
         for client, name in ((one, "one"), (two, "two")):
@@ -123,6 +132,7 @@ def test_gateway_auth_origin_owner_and_verified_model_result(tmp_path, monkeypat
         assert result.status_code == 200
         assert result.json()["status"] == "complete"
         assert result.json()["result"]["outputs"]["nearest_margin"]["value"] == pytest.approx(.3)
+        assert result.json()["result"]["grouping"] == "service"
         for malformed in ([], {"status": "complete", "result": []}):
             body = json.dumps(malformed).encode()
             monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen",

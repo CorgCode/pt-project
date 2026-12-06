@@ -115,3 +115,34 @@ test('occupied groups remain in the composition table even when SHAP is zero', a
   await expect(row.locator('td').nth(3)).toHaveText('0');
   await expect(root.getByRole('row', { name: /Исходящий ICMP/ })).toHaveCount(0);
 });
+
+test('new SHAP requests forward the chosen grouping without relabelling the saved example', async ({ page }) => {
+  await page.goto('/demo/');
+  const grouping = page.getByLabel('Группировка для SHAP', { exact: true });
+  await expect(page.locator('.pair-result')).toBeVisible();
+  await expect(grouping).toHaveValue('protocol');
+  await expect(grouping).toBeDisabled();
+  const ids = [real.a, real.b, real.runner];
+  const csv = 'src,dst,proto,dst_port,bytes,packets,ts,src_port,duration,resp_bytes,resp_packets\n' +
+    `${ids[0]},${ids[1]},6,443,100,1,1,50000,1,20,1\n${ids[1]},${ids[2]},17,53,100,1,2,50001,1,20,1`;
+  await page.locator('#csv-file').setInputFiles({ name: 'traffic.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(grouping).toBeEnabled();
+  await expect(grouping).toHaveValue('service');
+  await page.route('**/api/inference/embeddings', route => route.fulfill({ json: {
+    dataset: real.embeddings.filter(row => ids.includes(row.id)), kind: 'vectors',
+    stats: { hosts: 3, dimensions: 896 }, provenance: real.model,
+  }}));
+  await page.locator('#encode-model-pair').click();
+  await expect(page.locator('#calculate-model-pair')).toBeEnabled();
+  const choices = [];
+  await page.route('**/api/explanations', route => {
+    choices.push(route.request().postDataJSON().grouping);
+    return route.fulfill({ status: 503, json: { error: 'Test checks the request only' } });
+  });
+  await page.locator('#calculate-model-pair').click();
+  await expect(page.locator('#model-attribution .pair-status')).toContainText('Test checks');
+  await grouping.selectOption('protocol');
+  await page.locator('#calculate-model-pair').click();
+  await expect.poll(() => choices.length).toBe(2);
+  expect(choices).toEqual(['service', 'protocol']);
+});

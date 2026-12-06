@@ -31,7 +31,8 @@
 <section id="comparison" class="lab-comparison model-section" aria-labelledby="compare-title"><div class="lab-section-head"><div><h2 id="compare-title">3. Почему модель выбрала именно этого соседа?</h2><p id="comparison-description"></p></div><label class="host-select">Сравнить с<select id="compare-host" aria-label="Второе устройство для сравнения"></select></label></div><section id="model-attribution" class="model-section pair-shap" aria-label="Объяснение близости обученной моделью">
   <p class="pair-eyebrow">МОДЕЛЬ / ОБЪЯСНЕНИЕ</p>
   <h3>Влияние сетевых характеристик</h3>
-  <p class="pair-intro">Группы — протокол и направление обмена. SHAP показывает, как каждая группа повлияла на выбор соседа при повторных расчётах модели. Пустые у устройства и фоновых примеров группы исключаются.</p>
+  <p class="pair-intro">SHAP показывает вклад групп трафика в выбор соседа. Для нового расчёта можно группировать записи по сервисам или протоколам, сохраняя направление обмена.</p>
+  <label class="pair-grouping">Группировка для SHAP<select aria-label="Группировка для SHAP" disabled title="Для нового расчёта загрузите NetFlow"><option value="service">Направление × сервис по порту</option><option value="protocol">Направление × протокол</option></select></label>
   <div class="pair-actions">
     <button id="load-model-explanation" type="button" class="text-action">Разобрать реальную пару LANL ↗</button>
     <button id="encode-model-pair" type="button" class="text-action" disabled>Найти соседей моделью</button>

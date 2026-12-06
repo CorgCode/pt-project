@@ -23,6 +23,8 @@ def validate_explanation(result, ticket):
             or result.get("a") != ticket["a"] or result.get("b") != ticket["b"]
             or result.get("method") != "exact_group_shap"):
         raise ValueError("Wrong model explanation")
+    if ticket.get("grouping") and result.get("grouping", "protocol") != ticket["grouping"]:
+        raise ValueError("Wrong explanation grouping")
     data = {key: value for key, value in result.items() if key != "sha256"}
     actual = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if result.get("sha256") != actual:
@@ -117,6 +119,9 @@ def add_routes(app, inference_url, user, error):
             data = json.loads(body)
             csv = input_csv(data)
             first, second = data["a"], data["b"]
+            grouping = data.get("grouping", "protocol")
+            if grouping not in ("service", "protocol"):
+                raise ValueError("Invalid grouping")
             if not all(isinstance(host, str) and 0 < len(host) <= 500 for host in (first, second)) or first == second:
                 raise ValueError("Invalid pair")
         except (ValueError, KeyError, TypeError, RecursionError):
@@ -127,7 +132,7 @@ def add_routes(app, inference_url, user, error):
         if len(tickets) >= 128:
             return error(429, "Слишком много расчётов. Повторите позже.")
         try:
-            result = await run_in_threadpool(call, upstream, {"csv": csv, "a": first, "b": second})
+            result = await run_in_threadpool(call, upstream, {"csv": csv, "a": first, "b": second, "grouping": grouping})
             if not isinstance(result.get("id"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,100}", result["id"]):
                 raise ValueError("Invalid explanation ticket")
         except urllib.error.HTTPError as exc:
@@ -140,7 +145,7 @@ def add_routes(app, inference_url, user, error):
             return error(503, "Сервис объяснений недоступен.")
         key = str(uuid4())
         tickets[key] = {"owner": owner, "upstream": result["id"], "created": monotonic(),
-                        "digest": csv_digest(csv), "a": first, "b": second}
+                        "digest": csv_digest(csv), "a": first, "b": second, "grouping": grouping}
         return JSONResponse({"id": key, "status": result.get("status", "running")}, status_code=202)
 
     @app.get("/api/explanations/{key}")

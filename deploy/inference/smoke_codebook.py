@@ -37,7 +37,7 @@ def check(url, csv, request_timeout=60, deadline=900):
     def cosine(row):
         return sum(a * b for a, b in zip(anchor['v'], row['v'], strict=True)) / (anchor['norm'] * row['norm'])
     neighbor = max((row for row in rows if row['id'] != anchor['id']), key=cosine)
-    job = request('/v1/explanations', {'csv': csv, 'a': anchor['id'], 'b': neighbor['id']})
+    job = request('/v1/explanations', {'csv': csv, 'a': anchor['id'], 'b': neighbor['id'], 'grouping': 'service'})
     route = '/v1/explanations/' + job['id']
     end = monotonic() + deadline
     concurrent_seconds = []
@@ -60,6 +60,7 @@ def check(url, csv, request_timeout=60, deadline=900):
         raise AssertionError('Real SHAP did not finish before deadline')
     assert concurrent_seconds, 'No predict finished while SHAP was running; use a larger observation'
     result = status['result']
+    assert result['grouping'] == 'service'
     assert result['model']['checkpoint_sha256'] == expected
     assert result['input_sha256'] == provenance['input_sha256']
     assert result['artifact_manifest_sha256'] == provenance['artifact_manifest_sha256']

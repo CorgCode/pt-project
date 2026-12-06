@@ -128,3 +128,35 @@ def test_channels_cover_incident_rows_once_including_other_protocols_and_self_fl
                           'dst': ['b'] * 4 + ['a'] * 4 + ['a', 'c'],
                           'proto': ['TCP', '17', '1', 'GRE'] * 2 + ['58', 'TCP']})
     assert channels(flows, 'a').tolist() == list(range(8)) + [2, -1]
+
+
+def test_service_groups_respect_ports_transport_and_anonymization():
+    flows = pd.DataFrame({'src': ['a'] * 10 + ['b'], 'dst': ['b'] * 10 + ['a'],
+                          'proto': ['TCP','17','TCP','UDP','TCP','UDP','ICMP','TCP','TCP','UDP','TCP'],
+                          'dst_port': ['53','88','443','443','3389','514','443','514','Port00443','65000','22']})
+    assert channels(flows, 'a', 'service').tolist() == [0,0,1,1,2,0,3,2,3,3,6]
+    with pytest.raises(ValueError):
+        channels(flows, 'a', 'unknown')
+
+
+def test_service_shap_changes_partition_without_changing_model_output(prepared):
+    protocol = explain_pair(TrafficEncoder(), prepared, 'a', 'b', grouping='protocol')
+    service = explain_pair(TrafficEncoder(), prepared, 'a', 'b', grouping='service')
+    assert service['grouping'] == 'service'
+    assert service['background_hosts'] == protocol['background_hosts']
+    assert service['embeddings'] == protocol['embeddings']
+    for key, output in service['outputs'].items():
+        assert output['value'] == pytest.approx(protocol['outputs'][key]['value'])
+        assert output['base_value'] + sum(row['value'] for row in output['contributions']) == pytest.approx(output['value'])
+    assert service['traffic']['a'][0]['ports'] == ['53']
+    assert 'инфраструктура' in service['outputs']['pair_cosine']['contributions'][0]['label']
+
+
+def test_comparison_uses_the_same_seeded_pairs_and_backgrounds(prepared):
+    from experiments.model_explanations import compare_groupings
+    result = compare_groupings(TrafficEncoder(), prepared, count=2)
+    assert len(result['pairs']) == 2
+    assert set(result['summary']) == {'service', 'protocol'}
+    assert all(len(value['mean_absolute_contributions']['nearest_margin']) == 8 for value in result['summary'].values())
+    with pytest.raises(ValueError, match='Not enough observed hosts'):
+        compare_groupings(TrafficEncoder(), prepared, count=40)

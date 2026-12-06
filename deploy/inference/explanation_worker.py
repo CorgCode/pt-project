@@ -31,7 +31,7 @@ def _serve(connection, module, directory, version, digest):
         if adapter.metadata.get("model_version") != version:
             raise ValueError("SHAP adapter version mismatch")
         while True:
-            csv, first, second = connection.recv()
+            csv, first, second, grouping = connection.recv()
             try:
                 prepared = adapter.preprocess(csv)
                 if len(prepared[1]) < 3 or not {first, second} <= set(prepared[1]):
@@ -42,7 +42,7 @@ def _serve(connection, module, directory, version, digest):
             def progress(done, total):
                 connection.send(("progress", (done, total)))
             try:
-                result = adapter.explain_pair(prepared, first, second, progress)
+                result = adapter.explain_pair(prepared, first, second, progress, grouping=grouping)
                 connection.send(("complete", result))
             except Exception:
                 log.exception("SHAP calculation failed")
@@ -86,10 +86,10 @@ class ExplanationWorker:
         child.close()
         self.connection = parent
 
-    async def compute(self, csv, first, second, progress):
+    async def compute(self, csv, first, second, progress, grouping="protocol"):
         # The API reserves busy synchronously before scheduling this coroutine.
         await asyncio.to_thread(self._start)
-        await asyncio.to_thread(self.connection.send, (csv, first, second))
+        await asyncio.to_thread(self.connection.send, (csv, first, second, grouping))
         while True:
             kind, value = await asyncio.to_thread(self.connection.recv)
             if kind == "progress":

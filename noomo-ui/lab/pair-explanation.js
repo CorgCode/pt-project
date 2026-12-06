@@ -36,6 +36,11 @@
   const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
   const measure = find(".pair-protocols select");
+  const grouping = find(".pair-grouping select");
+  grouping.addEventListener("change", () => {
+    generation++; report = null; body.hidden = true;
+    message("Группировка изменена. Запросите новый SHAP выбранной пары.");
+  });
   measure.addEventListener("change", () => { protocolMeasure = measure.value; protocols(); });
   function message(text, error = false) {
     status.textContent = text;
@@ -125,7 +130,7 @@
       const a = report.traffic.a[i],
         b = report.traffic.b[i],
         row = el("div", undefined, "pair-protocol-row");
-      row.append(el("strong", a.protocol === "OTHER" ? "Другие" : a.protocol));
+      row.append(el("strong", a.service || (a.protocol === "OTHER" ? "Другие" : a.protocol)));
       for (const [item, cls] of [
         [a, "a"],
         [b, "b"],
@@ -155,7 +160,8 @@
     if (
       data.schema !== "pair-shap/1" ||
       data.method !== "exact_group_shap" ||
-      data.model?.method !== "multiday_codebook"
+      data.model?.method !== "multiday_codebook" ||
+      !["service", "protocol"].includes(data.grouping || "protocol")
     )
       throw Error("Это не проверенный SHAP-расчёт multiday_codebook.");
     for (const name of ["pair_cosine", "nearest_margin", ...(data.outputs?.pair_distance ? ["pair_distance"] : [])]) {
@@ -188,8 +194,11 @@
     body.hidden = false;
     title.textContent = `${data.a} → ${data.b}`;
 
+    grouping.value = data.grouping || "protocol";
+    grouping.disabled = !csv;
+    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Исходящий трафик по сервисам" : "Исходящий трафик по протоколам";
     const groups = occupiedGroups(data);
-    find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп. «Исходящий» — записи от устройства, «входящий» — записи к нему. Каждая запись относится к одной группе.`;
+    find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Исх. — записи от устройства, вх. — записи к нему. Каждая запись относится к одной группе.`;
     const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
       margin = data.outputs.nearest_margin.value;
     facts.replaceChildren(
@@ -218,7 +227,7 @@
     const table = el("table"),
       head = el("thead"),
       header = el("tr");
-    for (const text of ["Группа", "Записей устройства", "В среднем в фоне", "Вклад в расстояние", "Вклад в выбор соседа"])
+    for (const text of ["Группа", ...(data.grouping === "service" ? ["Частые порты устройства"] : []), "Записей устройства", "В среднем в фоне", "Вклад в расстояние", "Вклад в выбор соседа"])
       header.append(el("th", text));
     head.append(header);
     const tbody = el("tbody");
@@ -227,6 +236,7 @@
       const tr = el("tr");
       tr.append(
         el("th", row.label),
+        ...(data.grouping === "service" ? [el("td", (data.traffic.a[i].ports || []).join(", ") || "—")] : []),
         el("td", number(data.traffic.a[i].flows, 0)),
         el("td", number(data.traffic.reference[i].flows, 1)),
         el("td", signed(-row.value)),
@@ -236,6 +246,7 @@
     });
     table.append(head, tbody);
     detailContent.append(table);
+    if (data.grouping === "service") detailContent.append(el("p", "Классы по порту назначения: инфраструктура и служебный обмен, веб, удалённый доступ, прочее. Обезличенные Port… не расшифровываются. ICMP относится к прочему. UDP/514 — инфраструктура, TCP/514 — удалённый доступ. Номер порта не подтверждает приложение."));
     detailContent.append(el("p", "Группы выбраны по входам модели: направление, собеседник, протокол, порт назначения и число записей обмена. Размеры групп не выравниваются: малое число записей не означает малое влияние. Пустые группы исключены из таблицы; нулевой вклад непустой группы сохраняется."));
     detailContent.append(el("p", `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств${data.data_window ? " · LANL, день " + data.data_window.day : ""}`));
     detailContent.append(
@@ -271,6 +282,7 @@
       if (request !== generation) return;
       verify(data);
       csv = null;
+      grouping.disabled = true;
       encode.disabled = true;
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);
@@ -328,7 +340,7 @@
       const job = await api("/api/explanations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv, a: selected[0], b: selected[1] }),
+        body: JSON.stringify({ csv, a: selected[0], b: selected[1], grouping: grouping.value }),
       });
       while (request === generation) {
         const data = await api("/api/explanations/" + job.id);
@@ -375,6 +387,8 @@
     setCSV(value) {
       generation++;
       csv = value;
+      grouping.disabled = !csv;
+      grouping.value = "service";
       report = null;
       body.hidden = true;
       encode.disabled = !csv;
