@@ -1,0 +1,19 @@
+# Локальная база для поиска соседей: PostgreSQL с расширением pgvector.
+#   docker compose -f app/search/docker-compose.yml up -d
+# Подключение по умолчанию: postgresql://search:search@127.0.0.1:5433/search (порт 5433, чтобы не мешать своему Postgres).
+# Пароль учебный, порт слушается только на 127.0.0.1. Данные лежат в томе pgdata и переживают перезапуск.
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    container_name: pt-search-pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: search
+      POSTGRES_PASSWORD: search
+      POSTGRES_DB: search
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
