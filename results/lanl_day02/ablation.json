@@ -1,0 +1,183 @@
+{
+  "badge": "LANL (declared by the operator; provenance not verified by the pipeline)",
+  "data_kind": "lanl_declared",
+  "metrics": {
+    "full": {
+      "consistency@10_mean": 0.2693131132917038,
+      "link_learned_roc_auc": 0.9831392360024732,
+      "link_roc_auc": 0.2720538159102129,
+      "ndcg@10_mean": 0.2896329216679022,
+      "pair_roc_auc": 0.9540981605562511,
+      "triplet_accuracy": 0.953770197486535
+    },
+    "no_ports": {
+      "consistency@10_mean": 0.14130240856378232,
+      "link_learned_roc_auc": 0.9805633329010555,
+      "link_roc_auc": 0.2789694464945236,
+      "ndcg@10_mean": 0.16086862525979947,
+      "pair_roc_auc": 0.9567311067879785,
+      "triplet_accuracy": 0.9593806104129264
+    }
+  },
+  "metrics_ci": {
+    "full": {
+      "consistency@10_mean": [
+        0.25793264942016053,
+        0.281235504014273
+      ],
+      "link_learned_roc_auc": [
+        0.9771660999231447,
+        0.9863768593280061
+      ],
+      "link_roc_auc": [
+        0.24037783406826127,
+        0.3140161398673701
+      ],
+      "ndcg@10_mean": [
+        0.277067248289515,
+        0.3017890734552147
+      ],
+      "pair_roc_auc": [
+        0.9457716569485187,
+        0.9620950065946151
+      ],
+      "triplet_accuracy": [
+        0.9370841843418635,
+        0.9689093476533874
+      ]
+    },
+    "no_ports": {
+      "consistency@10_mean": [
+        0.13241636931311326,
+        0.14894179304192687
+      ],
+      "link_learned_roc_auc": [
+        0.9727764919641055,
+        0.9843710981346779
+      ],
+      "link_roc_auc": [
+        0.24684347372259557,
+        0.3227276458927184
+      ],
+      "ndcg@10_mean": [
+        0.15143171297852331,
+        0.17057941271406474
+      ],
+      "pair_roc_auc": [
+        0.9484344239625426,
+        0.9645269065057824
+      ],
+      "triplet_accuracy": [
+        0.9462702099592564,
+        0.9740426538813636
+      ]
+    }
+  },
+  "n_bootstrap": 200,
+  "paired_full_minus_no_ports": {
+    "consistency@10": {
+      "ci95": [
+        0.11939451382694023,
+        0.13641503122212312
+      ],
+      "ci_excludes_zero": true,
+      "difference": 0.1280107047279215
+    },
+    "consistency@20": {
+      "ci95": [
+        0.1270578724353256,
+        0.14355764942016058
+      ],
+      "ci_excludes_zero": true,
+      "difference": 0.13521409455842998
+    },
+    "consistency@5": {
+      "ci95": [
+        0.10293710972346119,
+        0.11998215878679751
+      ],
+      "ci_excludes_zero": true,
+      "difference": 0.10990187332738627
+    },
+    "link_roc_auc": {
+      "ci95": [
+        -0.011195665848367554,
+        -0.0019144382399699461
+      ],
+      "ci_excludes_zero": true,
+      "difference": -0.006915630584310717
+    },
+    "pair_roc_auc": {
+      "ci95": [
+        -0.0050613624193431486,
+        -0.00045096301844938473
+      ],
+      "ci_excludes_zero": true,
+      "difference": -0.0026329462317273844
+    },
+    "triplet_accuracy": {
+      "ci95": [
+        -0.01464165983021393,
+        0.001149622230483486
+      ],
+      "ci_excludes_zero": false,
+      "difference": -0.005610412926391417
+    }
+  },
+  "port_block_share_of_profile_weight": 0.18181818181818182,
+  "port_free_reference_diagnostic": {
+    "chance": {
+      "consistency@10": 0.004462293618920125,
+      "consistency@20": 0.00892458723784025,
+      "consistency@5": 0.0022311468094600626
+    },
+    "full": {
+      "consistency@10": 0.1394290811775201,
+      "consistency@20": 0.16659232827832293,
+      "consistency@5": 0.11864406779661017
+    },
+    "no_ports": {
+      "consistency@10": 0.2065120428189117,
+      "consistency@20": 0.2406110615521855,
+      "consistency@5": 0.16851025869759145
+    },
+    "note": "\u044d\u0442\u0430\u043b\u043e\u043d \u043f\u0435\u0440\u0435\u0441\u043e\u0431\u0440\u0430\u043d \u043f\u043e \u0442\u043e\u043c\u0443 \u0436\u0435 \u0446\u0435\u043b\u0435\u0432\u043e\u043c\u0443 \u043e\u043a\u043d\u0443 \u0411\u0415\u0417 \u0431\u043b\u043e\u043a\u0430 \u043f\u043e\u0440\u0442\u043e\u0432; \u0434\u0440\u0443\u0433\u043e\u0439 \u043e\u0442\u043f\u0435\u0447\u0430\u0442\u043e\u043a, \u0441 \u0442\u0430\u0431\u043b\u0438\u0446\u0435\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u0432 \u041d\u0415 \u0441\u0440\u0430\u0432\u043d\u0438\u0432\u0430\u0435\u0442\u0441\u044f",
+    "paired_full_minus_no_ports@10": {
+      "ci95": [
+        -0.07471454058876004,
+        -0.060867528991971454
+      ],
+      "ci_excludes_zero": true,
+      "difference": -0.06708296164139162
+    },
+    "reference_self_agreement": {
+      "consistency@10": 0.4010258697591436,
+      "consistency@20": 0.4508697591436217,
+      "consistency@5": 0.36547725245316687
+    }
+  },
+  "protocol": {
+    "cohort_policy": "train_only",
+    "fit_window": "train",
+    "identical_for_all_variants": true,
+    "n_hosts_scored": 2242,
+    "reference_files_sha256": {
+      "edges.csv": "d67de21c6766feeed3cb2acaabca69f44858d04fea409c0a8d562051afb053e8",
+      "eval_hosts.csv": "63d6267ba9fdfd9198b94d90aed1c5b8679a38c26db08c01a442a28218e01957",
+      "features.csv": "ef06df68f044a5547ad5ecf3236b7e4666943c7ae7e967d488ee4c0dcdbb6c59",
+      "neighbors.csv": "e5e21f84b5c462d272786e3129f30e4cb23d9924d6b0f9e202a2067047962901",
+      "pairs.csv": "6d408a475c5db3d2f26bf5a47060443a1120ee4fba9c7b7bf3c2baa3ed421581",
+      "partners.csv": "91aded4180218193349378d3196aaf326ece71cbde49f388326d923b9eb02beb",
+      "triplets.csv": "79ca8c52afd257fd326731d5353eab73a8038044944dc6811c3c0af67ae1c2e7"
+    },
+    "split": "test",
+    "variants": {
+      "full": [],
+      "no_ports": [
+        "ports"
+      ]
+    }
+  },
+  "seed": 0,
+  "synthetic": false
+}
