@@ -1,0 +1,1662 @@
+{
+  "author": "ElliOrNora",
+  "by_window": {
+    "test": {
+      "metrics": {
+        "consistency@10_mean": 0.202213788741303,
+        "consistency@10_median": 0.1,
+        "consistency@10_std": 0.22304318100888088,
+        "consistency@20_mean": 0.22343453510436434,
+        "consistency@20_median": 0.15,
+        "consistency@20_std": 0.20319325850097145,
+        "consistency@5_mean": 0.18026565464895636,
+        "consistency@5_median": 0.0,
+        "consistency@5_std": 0.23571100147932098,
+        "identity_mrr": 0.654041274059567,
+        "identity_pair_roc_auc": 0.9807037333760615,
+        "identity_top1": 0.5607594936708861,
+        "jaccard@10_mean": 0.13353289013900804,
+        "jaccard@10_median": 0.05263157894736842,
+        "jaccard@10_std": 0.17250607939758641,
+        "jaccard@20_mean": 0.14313960841961654,
+        "jaccard@20_median": 0.08108108108108109,
+        "jaccard@20_std": 0.1536289176864314,
+        "jaccard@5_mean": 0.12268957762316396,
+        "jaccard@5_median": 0.0,
+        "jaccard@5_std": 0.18629821908522212,
+        "link_learned_history_roc_auc": 0.9083643892339544,
+        "link_learned_new_popularity_roc_auc": 0.920682071423494,
+        "link_learned_new_random_roc_auc": 0.8027096317669264,
+        "link_learned_new_roc_auc": 0.9047827738468713,
+        "link_learned_popularity_roc_auc": 0.9321542224451216,
+        "link_learned_pr_auc": 0.9556148067069766,
+        "link_learned_pr_auc_lift": 1.9112296134139533,
+        "link_learned_random_roc_auc": 0.8420806124592244,
+        "link_learned_roc_auc": 0.9573623034090762,
+        "link_learned_seen_popularity_roc_auc": 0.4267706438245401,
+        "link_learned_seen_random_roc_auc": 0.5034364261168385,
+        "link_learned_seen_roc_auc": 0.6458112239741257,
+        "link_new_pr_auc": 0.13374886258538204,
+        "link_new_roc_auc": 0.46103320049510804,
+        "link_pr_auc": 0.45549117956224444,
+        "link_pr_auc_at_natural_prevalence": 0.00841113369996908,
+        "link_pr_auc_lift": 0.9109823591244889,
+        "link_roc_auc": 0.48000072013682604,
+        "link_seen_roc_auc": 0.5655100313321205,
+        "ndcg@10_mean": 0.24034760701427021,
+        "ndcg@10_median": 0.14372121335325472,
+        "ndcg@10_std": 0.26083844899342035,
+        "ndcg@20_mean": 0.2742638045318295,
+        "ndcg@20_median": 0.20757321408565832,
+        "ndcg@20_std": 0.2500465976927237,
+        "ndcg@5_mean": 0.2057102036290677,
+        "ndcg@5_median": 0.0,
+        "ndcg@5_std": 0.2731352578288465,
+        "pair_pr_auc": 0.9993553901569304,
+        "pair_pr_auc_at_judged_prevalence": 0.9949223153141781,
+        "pair_pr_auc_lift": 2.7832210377334707,
+        "pair_roc_auc": 0.9995657218164377,
+        "partner_history_mrr": 0.9386040616010387,
+        "partner_lift": -0.0521809014491334,
+        "partner_mrr": 0.8896268555628786,
+        "partner_new_history_mrr": 8.284729204963049e-05,
+        "partner_new_lift": 1.332715524311519,
+        "partner_new_mrr": 0.1801304106669192,
+        "partner_new_popularity_mrr": 0.07721919316333403,
+        "partner_new_recall@10": 0.28479418861068145,
+        "partner_popularity_mrr": 0.614350267599213,
+        "partner_recall@10": 0.5397722877079437,
+        "precision@1": 1.0,
+        "precision@3": 0.8339670468948035,
+        "precision@5": 0.7577946768060837,
+        "precision_lift@1": 2.520500061378771,
+        "precision_lift@3": 2.1020139928862247,
+        "precision_lift@5": 1.9100215294022402,
+        "recall@1": 0.32976293730702255,
+        "recall@3": 0.5390353264964798,
+        "recall@5": 0.6640238120103982,
+        "tikhon_history_mrr": 0.9628634131640659,
+        "tikhon_history_recall@10": 0.7588052181911737,
+        "tikhon_lp_direct_mrr": 0.030234649826604124,
+        "tikhon_lp_direct_recall@10": 0.0077021211817302525,
+        "tikhon_lp_inverted_mrr": 0.03092542429780718,
+        "tikhon_lp_inverted_recall@10": 0.0064769069411615855,
+        "tikhon_popularity_mrr": 0.6171191720799104,
+        "tikhon_popularity_recall@10": 0.22740578133011904,
+        "tikhon_random_mrr": 0.03754077236516687,
+        "tikhon_random_recall@10": 0.005353461506912818,
+        "tikhon_transfer_direct_mrr": 0.9043390889289058,
+        "tikhon_transfer_direct_recall@10": 0.6688646957408824,
+        "tikhon_transfer_soft_mrr": 0.8853298775639207,
+        "tikhon_transfer_soft_recall@10": 0.5472448436071062,
+        "triplet_accuracy": 1.0
+      },
+      "metrics_ci": {
+        "consistency@10_mean": [
+          0.19190227703984822,
+          0.21227229601518027
+        ],
+        "consistency@20_mean": [
+          0.2146283997469956,
+          0.23323924731182796
+        ],
+        "consistency@5_mean": [
+          0.16963946869070212,
+          0.190404807084124
+        ],
+        "identity_top1": [
+          0.5264240506329114,
+          0.5911708860759494
+        ],
+        "jaccard@10_mean": [
+          0.12571383781421028,
+          0.14131594361677607
+        ],
+        "jaccard@20_mean": [
+          0.13622086103422232,
+          0.15085831222800844
+        ],
+        "jaccard@5_mean": [
+          0.11347129353533528,
+          0.13066279379135168
+        ],
+        "link_learned_roc_auc": [
+          0.938468077336467,
+          0.9686214457754369
+        ],
+        "link_pr_auc": [
+          0.36858756698070766,
+          0.5242460155159215
+        ],
+        "link_roc_auc": [
+          0.4207966087661001,
+          0.5276949178279183
+        ],
+        "ndcg@10_mean": [
+          0.227097896917318,
+          0.24973551984096257
+        ],
+        "ndcg@20_mean": [
+          0.2632141950982007,
+          0.28558774394846276
+        ],
+        "ndcg@5_mean": [
+          0.1919810914871654,
+          0.21655484974528363
+        ],
+        "pair_pr_auc": [
+          0.9978283616978119,
+          1.0
+        ],
+        "pair_roc_auc": [
+          0.9984006631965775,
+          1.0
+        ],
+        "partner_mrr": [
+          0.8761095982419939,
+          0.9022933926282228
+        ],
+        "partner_new_mrr": [
+          0.16682449337357516,
+          0.1950353714521245
+        ],
+        "precision@1": [
+          1.0,
+          1.0
+        ],
+        "precision@3": [
+          0.8092522179974652,
+          0.8574144486692015
+        ],
+        "precision@5": [
+          0.7300190114068441,
+          0.7863212927756654
+        ],
+        "recall@1": [
+          0.30015804195545315,
+          0.361675227956642
+        ],
+        "recall@3": [
+          0.5108374786115327,
+          0.5698168605656204
+        ],
+        "recall@5": [
+          0.639827040453409,
+          0.6905711403851006
+        ],
+        "tikhon_lp_direct_mrr": [
+          0.02495470895604842,
+          0.03647160522757347
+        ],
+        "tikhon_transfer_direct_mrr": [
+          0.8924222500520573,
+          0.9156258159583966
+        ],
+        "tikhon_transfer_soft_mrr": [
+          0.8704772112364991,
+          0.8986932308296744
+        ],
+        "triplet_accuracy": [
+          1.0,
+          1.0
+        ]
+      },
+      "summary": [
+        {
+          "chance": 0.006329113924050633,
+          "ci": [
+            0.19190227703984822,
+            0.21227229601518027
+          ],
+          "group": "Поведение",
+          "metric": "consistency@10_mean",
+          "title": "Соседи@10",
+          "value": 0.202213788741303
+        },
+        {
+          "chance": 0.8420806124592244,
+          "ci": [
+            0.938468077336467,
+            0.9686214457754369
+          ],
+          "group": "Будущие связи",
+          "metric": "link_learned_roc_auc",
+          "title": "Связь, AUC",
+          "value": 0.9573623034090762
+        },
+        {
+          "chance": 0.07721919316333403,
+          "ci": [
+            0.16682449337357516,
+            0.1950353714521245
+          ],
+          "group": "Будущие связи",
+          "metric": "partner_new_mrr",
+          "title": "Новые собеседники, MRR",
+          "value": 0.1801304106669192
+        },
+        {
+          "chance": 0.5,
+          "ci": [
+            0.9984006631965775,
+            1.0
+          ],
+          "group": "Общие собеседники",
+          "metric": "pair_roc_auc",
+          "title": "Пары, AUC",
+          "value": 0.9995657218164377
+        },
+        {
+          "chance": 0.0012658227848101266,
+          "ci": [
+            0.5264240506329114,
+            0.5911708860759494
+          ],
+          "group": "Узнаваемость",
+          "metric": "identity_top1",
+          "title": "Узнаваемость, Top-1",
+          "value": 0.5607594936708861
+        }
+      ]
+    },
+    "test_day15": {
+      "metrics": {
+        "consistency@10_mean": 0.18490351872871738,
+        "consistency@10_median": 0.1,
+        "consistency@10_std": 0.2078505141402922,
+        "consistency@20_mean": 0.20402951191827468,
+        "consistency@20_median": 0.15,
+        "consistency@20_std": 0.18866425846496546,
+        "consistency@5_mean": 0.16015891032917143,
+        "consistency@5_median": 0.0,
+        "consistency@5_std": 0.2228858724887847,
+        "identity_mrr": 0.5874555079165571,
+        "identity_pair_roc_auc": 0.97433547936575,
+        "identity_top1": 0.49035187287173665,
+        "jaccard@10_mean": 0.1193679174113208,
+        "jaccard@10_median": 0.05263157894736842,
+        "jaccard@10_std": 0.15493432905592722,
+        "jaccard@20_mean": 0.12832571256444364,
+        "jaccard@20_median": 0.08108108108108109,
+        "jaccard@20_std": 0.14204561676668062,
+        "jaccard@5_mean": 0.10755724915770319,
+        "jaccard@5_median": 0.0,
+        "jaccard@5_std": 0.17294107635792003,
+        "link_learned_history_roc_auc": 0.9127629733520337,
+        "link_learned_new_popularity_roc_auc": 0.9057225815278728,
+        "link_learned_new_random_roc_auc": 0.8081194481696388,
+        "link_learned_new_roc_auc": 0.9244867650887687,
+        "link_learned_popularity_roc_auc": 0.9332012106363685,
+        "link_learned_pr_auc": 0.9627095774969342,
+        "link_learned_pr_auc_lift": 1.9254191549938684,
+        "link_learned_random_roc_auc": 0.8276870590063516,
+        "link_learned_roc_auc": 0.9646840287271647,
+        "link_learned_seen_popularity_roc_auc": 0.6336432075790899,
+        "link_learned_seen_random_roc_auc": 0.6164828286245982,
+        "link_learned_seen_roc_auc": 0.6607629842666215,
+        "link_new_pr_auc": 0.12128371938632893,
+        "link_new_roc_auc": 0.42856095056053034,
+        "link_pr_auc": 0.4453742968416242,
+        "link_pr_auc_at_natural_prevalence": 0.007754752885609457,
+        "link_pr_auc_lift": 0.8907485936832484,
+        "link_roc_auc": 0.46793504816383374,
+        "link_seen_roc_auc": 0.5240213161901539,
+        "ndcg@10_mean": 0.2169857587364418,
+        "ndcg@10_median": 0.11123677437207427,
+        "ndcg@10_std": 0.24751393532851326,
+        "ndcg@20_mean": 0.24837488433177857,
+        "ndcg@20_median": 0.170435819659437,
+        "ndcg@20_std": 0.23387830146939248,
+        "ndcg@5_mean": 0.1833415265637057,
+        "ndcg@5_median": 0.0,
+        "ndcg@5_std": 0.2615067762046111,
+        "pair_pr_auc": 0.9999977878997341,
+        "pair_pr_auc_at_judged_prevalence": 0.9999462465118354,
+        "pair_pr_auc_lift": 2.6208289972594927,
+        "pair_roc_auc": 0.9999986337212325,
+        "partner_history_mrr": 0.9411122406196725,
+        "partner_lift": -0.043164809061669675,
+        "partner_mrr": 0.9004893104477242,
+        "partner_new_history_mrr": 8.267274202998628e-05,
+        "partner_new_lift": 1.7262157050300158,
+        "partner_new_mrr": 0.19520370000525042,
+        "partner_new_popularity_mrr": 0.07160244130539231,
+        "partner_new_recall@10": 0.2795664103515729,
+        "partner_popularity_mrr": 0.580905865570105,
+        "partner_recall@10": 0.5156785362037335,
+        "precision@1": 1.0,
+        "precision@3": 0.8743257820927722,
+        "precision@5": 0.813915857605178,
+        "precision_lift@1": 2.2656863371468767,
+        "precision_lift@3": 1.9809479787028512,
+        "precision_lift@5": 1.8440780381632345,
+        "recall@1": 0.27198282929838585,
+        "recall@3": 0.4737154781864196,
+        "recall@5": 0.6074869620259097,
+        "tikhon_history_mrr": 0.9641858344344696,
+        "tikhon_history_recall@10": 0.7501073554889083,
+        "tikhon_lp_direct_mrr": 0.024841550067951124,
+        "tikhon_lp_direct_recall@10": 0.0063661772689980545,
+        "tikhon_lp_inverted_mrr": 0.02859308636199053,
+        "tikhon_lp_inverted_recall@10": 0.0023595226922344024,
+        "tikhon_popularity_mrr": 0.58336631295423,
+        "tikhon_popularity_recall@10": 0.20380653378573288,
+        "tikhon_random_mrr": 0.029479865244143692,
+        "tikhon_random_recall@10": 0.005474361865154514,
+        "tikhon_transfer_direct_mrr": 0.9141560722325988,
+        "tikhon_transfer_direct_recall@10": 0.6730056149863314,
+        "tikhon_transfer_soft_mrr": 0.8921359038906465,
+        "tikhon_transfer_soft_recall@10": 0.5797048323598264,
+        "triplet_accuracy": 0.9997022923489134
+      },
+      "metrics_ci": {
+        "consistency@10_mean": [
+          0.1759321793416572,
+          0.19399545970488086
+        ],
+        "consistency@20_mean": [
+          0.19486237230419978,
+          0.21155576049943248
+        ],
+        "consistency@5_mean": [
+          0.15140749148694665,
+          0.16912883087400682
+        ],
+        "identity_top1": [
+          0.45964812712826336,
+          0.5244324631101022
+        ],
+        "jaccard@10_mean": [
+          0.11285499062923349,
+          0.12684450834843938
+        ],
+        "jaccard@20_mean": [
+          0.12178146214977682,
+          0.13443463402648406
+        ],
+        "jaccard@5_mean": [
+          0.10059338008756284,
+          0.11491101832333388
+        ],
+        "link_learned_roc_auc": [
+          0.9546936796198142,
+          0.9740390053872442
+        ],
+        "link_pr_auc": [
+          0.36252446403685573,
+          0.5197714208396799
+        ],
+        "link_roc_auc": [
+          0.42239530130956837,
+          0.5174373891072176
+        ],
+        "ndcg@10_mean": [
+          0.207258026364658,
+          0.22718507797821094
+        ],
+        "ndcg@20_mean": [
+          0.23816670845317528,
+          0.2581740704101215
+        ],
+        "ndcg@5_mean": [
+          0.17229321147798915,
+          0.19470735054577967
+        ],
+        "pair_pr_auc": [
+          0.9999841467989111,
+          1.0
+        ],
+        "pair_roc_auc": [
+          0.9999902924527336,
+          1.0
+        ],
+        "partner_mrr": [
+          0.8876706042270999,
+          0.9105811755110308
+        ],
+        "partner_new_mrr": [
+          0.18203517829604823,
+          0.2085290306042151
+        ],
+        "precision@1": [
+          1.0,
+          1.0
+        ],
+        "precision@3": [
+          0.8548274002157495,
+          0.8916396979503776
+        ],
+        "precision@5": [
+          0.7899595469255664,
+          0.8365776699029126
+        ],
+        "recall@1": [
+          0.24597014274054085,
+          0.29933212697224904
+        ],
+        "recall@3": [
+          0.4475486708004874,
+          0.4951782566701344
+        ],
+        "recall@5": [
+          0.5836727055636973,
+          0.6257995889204513
+        ],
+        "tikhon_lp_direct_mrr": [
+          0.020325900410079513,
+          0.031099403621467164
+        ],
+        "tikhon_transfer_direct_mrr": [
+          0.9029409258116151,
+          0.9276638830353686
+        ],
+        "tikhon_transfer_soft_mrr": [
+          0.8786894396728321,
+          0.9047386752967072
+        ],
+        "triplet_accuracy": [
+          0.9975423851407625,
+          1.0
+        ]
+      },
+      "summary": [
+        {
+          "chance": 0.0056785917092561046,
+          "ci": [
+            0.1759321793416572,
+            0.19399545970488086
+          ],
+          "group": "Поведение",
+          "metric": "consistency@10_mean",
+          "title": "Соседи@10",
+          "value": 0.18490351872871738
+        },
+        {
+          "chance": 0.8276870590063516,
+          "ci": [
+            0.9546936796198142,
+            0.9740390053872442
+          ],
+          "group": "Будущие связи",
+          "metric": "link_learned_roc_auc",
+          "title": "Связь, AUC",
+          "value": 0.9646840287271647
+        },
+        {
+          "chance": 0.07160244130539231,
+          "ci": [
+            0.18203517829604823,
+            0.2085290306042151
+          ],
+          "group": "Будущие связи",
+          "metric": "partner_new_mrr",
+          "title": "Новые собеседники, MRR",
+          "value": 0.19520370000525042
+        },
+        {
+          "chance": 0.5,
+          "ci": [
+            0.9999902924527336,
+            1.0
+          ],
+          "group": "Общие собеседники",
+          "metric": "pair_roc_auc",
+          "title": "Пары, AUC",
+          "value": 0.9999986337212325
+        },
+        {
+          "chance": 0.0011350737797956867,
+          "ci": [
+            0.45964812712826336,
+            0.5244324631101022
+          ],
+          "group": "Узнаваемость",
+          "metric": "identity_top1",
+          "title": "Узнаваемость, Top-1",
+          "value": 0.49035187287173665
+        }
+      ]
+    },
+    "test_day16": {
+      "metrics": {
+        "consistency@10_mean": 0.07534071550255537,
+        "consistency@10_median": 0.0,
+        "consistency@10_std": 0.1528601683437167,
+        "consistency@20_mean": 0.08575383304940376,
+        "consistency@20_median": 0.0,
+        "consistency@20_std": 0.14673727468108355,
+        "consistency@5_mean": 0.06682282793867121,
+        "consistency@5_median": 0.0,
+        "consistency@5_std": 0.1596261584340424,
+        "identity_mrr": 0.47265976668541565,
+        "identity_pair_roc_auc": 0.9723415701934881,
+        "identity_top1": 0.3803236797274276,
+        "jaccard@10_mean": 0.04776149583930133,
+        "jaccard@10_median": 0.0,
+        "jaccard@10_std": 0.11002131154222171,
+        "jaccard@20_mean": 0.052514876573483624,
+        "jaccard@20_median": 0.0,
+        "jaccard@20_std": 0.10158063933563294,
+        "jaccard@5_mean": 0.044283720018387825,
+        "jaccard@5_median": 0.0,
+        "jaccard@5_std": 0.11984638767123917,
+        "link_learned_history_roc_auc": 0.8696094450852235,
+        "link_learned_new_popularity_roc_auc": 0.9599505767746618,
+        "link_learned_new_random_roc_auc": 0.8655425367684512,
+        "link_learned_new_roc_auc": 0.9563266387864914,
+        "link_learned_popularity_roc_auc": 0.976665536352053,
+        "link_learned_pr_auc": 0.9803802094377227,
+        "link_learned_pr_auc_lift": 1.9607604188754455,
+        "link_learned_random_roc_auc": 0.9004600523366235,
+        "link_learned_roc_auc": 0.9802445294431508,
+        "link_learned_seen_popularity_roc_auc": 0.7051609322754333,
+        "link_learned_seen_random_roc_auc": 0.6463323975352688,
+        "link_learned_seen_roc_auc": 0.7153944136941491,
+        "link_new_pr_auc": 0.1420040214367993,
+        "link_new_roc_auc": 0.3081546242679196,
+        "link_pr_auc": 0.37703442145980604,
+        "link_pr_auc_at_natural_prevalence": 0.0037941083796979476,
+        "link_pr_auc_lift": 0.7540688429196121,
+        "link_roc_auc": 0.3159969081418768,
+        "link_seen_roc_auc": 0.5136261956813652,
+        "ndcg@10_mean": 0.08806879988952489,
+        "ndcg@10_median": 0.0,
+        "ndcg@10_std": 0.1829978635207838,
+        "ndcg@20_mean": 0.1035778553850041,
+        "ndcg@20_median": 0.0,
+        "ndcg@20_std": 0.1834141275563011,
+        "ndcg@5_mean": 0.07588825162391845,
+        "ndcg@5_median": 0.0,
+        "ndcg@5_std": 0.18622928483762183,
+        "pair_pr_auc": 0.9990960911771564,
+        "pair_pr_auc_at_judged_prevalence": 0.9952239719931711,
+        "pair_pr_auc_lift": 2.7399599217873236,
+        "pair_roc_auc": 0.9993440138931619,
+        "partner_history_mrr": 0.9587829670381367,
+        "partner_lift": -0.018098878189762767,
+        "partner_mrr": 0.9414300709072941,
+        "partner_new_history_mrr": 7.804439939208824e-05,
+        "partner_new_lift": 3.3587820843594938,
+        "partner_new_mrr": 0.418435138963619,
+        "partner_new_popularity_mrr": 0.09599817812986777,
+        "partner_new_recall@10": 0.4279911551550226,
+        "partner_popularity_mrr": 0.8129570599703922,
+        "partner_recall@10": 0.4998739199634176,
+        "precision@1": 0.9991840065279478,
+        "precision@3": 0.8619611043111655,
+        "precision@5": 0.7790289677682579,
+        "precision_lift@1": 2.662672147001303,
+        "precision_lift@3": 2.2969941564848586,
+        "precision_lift@5": 2.075992730699995,
+        "recall@1": 0.30332198517382736,
+        "recall@3": 0.5419852803192647,
+        "recall@5": 0.6784551072981618,
+        "tikhon_history_mrr": 0.9656257749211958,
+        "tikhon_history_recall@10": 0.5793084762000192,
+        "tikhon_lp_direct_mrr": 0.011550703747209344,
+        "tikhon_lp_direct_recall@10": 0.0021745976608089257,
+        "tikhon_lp_inverted_mrr": 0.011020617904859219,
+        "tikhon_lp_inverted_recall@10": 0.0008962931341991607,
+        "tikhon_popularity_mrr": 0.8133151031077628,
+        "tikhon_popularity_recall@10": 0.2291856470734173,
+        "tikhon_random_mrr": 0.02202059296058283,
+        "tikhon_random_recall@10": 0.0022746107856714405,
+        "tikhon_transfer_direct_mrr": 0.9434027198074345,
+        "tikhon_transfer_direct_recall@10": 0.5497056259355916,
+        "tikhon_transfer_soft_mrr": 0.9267924125999248,
+        "tikhon_transfer_soft_recall@10": 0.4617513419785014,
+        "triplet_accuracy": 0.9984727915762398
+      },
+      "metrics_ci": {
+        "consistency@10_mean": [
+          0.0711978279386712,
+          0.0796028534923339
+        ],
+        "consistency@20_mean": [
+          0.0821800468483816,
+          0.08981180792163544
+        ],
+        "consistency@5_mean": [
+          0.06320166098807496,
+          0.07130217206132881
+        ],
+        "identity_top1": [
+          0.36198892674616695,
+          0.4016290459965928
+        ],
+        "jaccard@10_mean": [
+          0.044703809975955494,
+          0.05076085474598339
+        ],
+        "jaccard@20_mean": [
+          0.04992153268056418,
+          0.05534794691000445
+        ],
+        "jaccard@5_mean": [
+          0.04147131719666856,
+          0.04811693842784132
+        ],
+        "link_learned_roc_auc": [
+          0.9738312233322608,
+          0.9846870440301246
+        ],
+        "link_pr_auc": [
+          0.30990176130067243,
+          0.436448077638363
+        ],
+        "link_roc_auc": [
+          0.2918264022386259,
+          0.34614452938236673
+        ],
+        "ndcg@10_mean": [
+          0.0835305145095779,
+          0.0930133354640594
+        ],
+        "ndcg@20_mean": [
+          0.09898555459469412,
+          0.1086898388405784
+        ],
+        "ndcg@5_mean": [
+          0.07060758641408633,
+          0.08097741008634883
+        ],
+        "pair_pr_auc": [
+          0.998147989254982,
+          0.9996888357858155
+        ],
+        "pair_roc_auc": [
+          0.9986665801443272,
+          0.9997924095263595
+        ],
+        "partner_mrr": [
+          0.9359816451581368,
+          0.9470184181133832
+        ],
+        "partner_new_mrr": [
+          0.4078307458522448,
+          0.43141912477383276
+        ],
+        "precision@1": [
+          0.9975520195838433,
+          1.0
+        ],
+        "precision@3": [
+          0.851890384876921,
+          0.8711002311981504
+        ],
+        "precision@5": [
+          0.7664565483476132,
+          0.7902121583027337
+        ],
+        "recall@1": [
+          0.29119588049599276,
+          0.3169256973859098
+        ],
+        "recall@3": [
+          0.5289079767153296,
+          0.5554004392102982
+        ],
+        "recall@5": [
+          0.6676377171066262,
+          0.6897345850425023
+        ],
+        "tikhon_lp_direct_mrr": [
+          0.008864807040195122,
+          0.013797472440199141
+        ],
+        "tikhon_transfer_direct_mrr": [
+          0.9378508777384129,
+          0.9494791234464947
+        ],
+        "tikhon_transfer_soft_mrr": [
+          0.9202166524963761,
+          0.9352794590185913
+        ],
+        "triplet_accuracy": [
+          0.9954689399786792,
+          0.9999121935979054
+        ]
+      },
+      "summary": [
+        {
+          "chance": 0.002129925452609159,
+          "ci": [
+            0.0711978279386712,
+            0.0796028534923339
+          ],
+          "group": "Поведение",
+          "metric": "consistency@10_mean",
+          "title": "Соседи@10",
+          "value": 0.07534071550255537
+        },
+        {
+          "chance": 0.9004600523366235,
+          "ci": [
+            0.9738312233322608,
+            0.9846870440301246
+          ],
+          "group": "Будущие связи",
+          "metric": "link_learned_roc_auc",
+          "title": "Связь, AUC",
+          "value": 0.9802445294431508
+        },
+        {
+          "chance": 0.09599817812986777,
+          "ci": [
+            0.4078307458522448,
+            0.43141912477383276
+          ],
+          "group": "Будущие связи",
+          "metric": "partner_new_mrr",
+          "title": "Новые собеседники, MRR",
+          "value": 0.418435138963619
+        },
+        {
+          "chance": 0.5,
+          "ci": [
+            0.9986665801443272,
+            0.9997924095263595
+          ],
+          "group": "Общие собеседники",
+          "metric": "pair_roc_auc",
+          "title": "Пары, AUC",
+          "value": 0.9993440138931619
+        },
+        {
+          "chance": 0.00042589437819420784,
+          "ci": [
+            0.36198892674616695,
+            0.4016290459965928
+          ],
+          "group": "Узнаваемость",
+          "metric": "identity_top1",
+          "title": "Узнаваемость, Top-1",
+          "value": 0.3803236797274276
+        }
+      ]
+    }
+  },
+  "ci_kind": "range over test windows",
+  "ci_methods": {
+    "consistency@10_mean": "item bootstrap (hosts / anchors resampled)",
+    "consistency@20_mean": "item bootstrap (hosts / anchors resampled)",
+    "consistency@5_mean": "item bootstrap (hosts / anchors resampled)",
+    "jaccard@10_mean": "item bootstrap (hosts / anchors resampled)",
+    "jaccard@20_mean": "item bootstrap (hosts / anchors resampled)",
+    "jaccard@5_mean": "item bootstrap (hosts / anchors resampled)",
+    "link_learned_roc_auc": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+    "link_pr_auc": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+    "link_roc_auc": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+    "ndcg@10_mean": "item bootstrap (hosts / anchors resampled)",
+    "ndcg@20_mean": "item bootstrap (hosts / anchors resampled)",
+    "ndcg@5_mean": "item bootstrap (hosts / anchors resampled)",
+    "pair_pr_auc": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+    "pair_roc_auc": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+    "partner_mrr": "item bootstrap (hosts / anchors resampled)",
+    "partner_new_mrr": "item bootstrap (hosts / anchors resampled)",
+    "precision@1": "item bootstrap (hosts / anchors resampled)",
+    "precision@3": "item bootstrap (hosts / anchors resampled)",
+    "precision@5": "item bootstrap (hosts / anchors resampled)",
+    "recall@1": "item bootstrap (hosts / anchors resampled)",
+    "recall@3": "item bootstrap (hosts / anchors resampled)",
+    "recall@5": "item bootstrap (hosts / anchors resampled)",
+    "tikhon_lp_direct_mrr": "item bootstrap (hosts / anchors resampled)",
+    "tikhon_transfer_direct_mrr": "item bootstrap (hosts / anchors resampled)",
+    "tikhon_transfer_soft_mrr": "item bootstrap (hosts / anchors resampled)",
+    "triplet_accuracy": "host-cluster bootstrap (hosts resampled; triplets weighted by endpoint multiplicity)"
+  },
+  "code_sha256": "bac5fca6b386806a085e4f720510243232b7d3290642a6af8503ebfcbfb85c69",
+  "dim": 1280,
+  "inputs_sha256": "803e6c47e7f2861520dc9cb2e293255a88fe63849770237ac6afba2992869d67",
+  "method": "trace_persistent_contacts",
+  "metric_details": {
+    "future_link_prediction": {
+      "by_history": {
+        "n_new": 14224,
+        "n_new_positive": 2181,
+        "n_seen": 9926,
+        "n_seen_positive": 9894,
+        "new_roc_auc": 0.46103320049510804,
+        "seen_roc_auc": 0.5655100313321205
+      },
+      "interpretation": "PR-AUC depends on the frozen sampled candidate distribution; this is NOT full-population deployment average precision.",
+      "n_examples": 24150,
+      "n_positive": 12075,
+      "natural_prevalence": 0.009667811591766147,
+      "new_links": {
+        "n_examples": 14224,
+        "n_positive": 2181,
+        "note": "candidates not observed in the source window (new links vs unseen non-links)",
+        "positive_rate": 0.15333239595050618,
+        "pr_auc": 0.13374886258538204,
+        "roc_auc": 0.46103320049510804
+      },
+      "persistence_baseline": {
+        "note": "trivial predictor: pair seen in the source window; embeddings should be read against it",
+        "pr_auc": 0.9070478810276794,
+        "roc_auc": 0.9083643892339544
+      },
+      "positive_rate": 0.5,
+      "share_positives_seen_in_source": 0.8193788819875777,
+      "source_window": "1970-01-02T11:00:00Z/1970-01-02T11:59:59Z",
+      "split": "test",
+      "target_window": "1970-01-14T12:30:00Z/1970-01-14T13:29:59Z"
+    },
+    "identity": {
+      "alignment": "procrustes",
+      "chance_mrr": 0.009177065048391667,
+      "chance_recall": {
+        "1": 0.0012658227848101266,
+        "10": 0.012658227848101266,
+        "5": 0.006329113924050633
+      },
+      "chance_top1": 0.0012658227848101266,
+      "mrr": 0.654041274059567,
+      "n_alignment_hosts": 791,
+      "n_eval_hosts": 790,
+      "negatives_per_positive": 5,
+      "pair_positive_rate": 0.16666666666666666,
+      "pair_pr_auc": 0.8894832144518166,
+      "pair_roc_auc": 0.9807037333760615,
+      "pair_roc_auc_ci": [
+        0.9750182856028082,
+        0.985807028100218
+      ],
+      "recall": {
+        "1": 0.5607594936708861,
+        "10": 0.8341772151898734,
+        "5": 0.759493670886076
+      },
+      "seed": 0,
+      "shared_coordinate_system_declared": true,
+      "top1": 0.5607594936708861,
+      "top1_ci": [
+        0.5264240506329114,
+        0.5911708860759494
+      ]
+    },
+    "link_learned": {
+      "by_history": {
+        "n_new": 14224,
+        "n_new_positive": 2181,
+        "n_seen": 9926,
+        "n_seen_positive": 9894,
+        "new_roc_auc": 0.9047827738468713,
+        "popularity": {
+          "n_new": 14224,
+          "n_new_positive": 2181,
+          "n_seen": 9926,
+          "n_seen_positive": 9894,
+          "new_roc_auc": 0.920682071423494,
+          "seen_roc_auc": 0.4267706438245401
+        },
+        "random": {
+          "n_new": 14224,
+          "n_new_positive": 2181,
+          "n_seen": 9926,
+          "n_seen_positive": 9894,
+          "new_roc_auc": 0.8027096317669264,
+          "seen_roc_auc": 0.5034364261168385
+        },
+        "seen_roc_auc": 0.6458112239741257
+      },
+      "ci_method": "host-cluster bootstrap (hosts resampled; pairs weighted by endpoint multiplicity)",
+      "eval_split": "test",
+      "eval_target_window": "1970-01-14T12:30:00Z/1970-01-14T13:29:59Z",
+      "fit_split": "validation",
+      "fit_target_window": "1970-01-02T12:00:00Z/1970-01-02T12:29:59Z",
+      "history_roc_auc": 0.9083643892339544,
+      "n_eval": 24150,
+      "n_fit": 57796,
+      "popularity_roc_auc": 0.9321542224451216,
+      "pr_auc": 0.9556148067069766,
+      "pr_auc_lift": 1.9112296134139533,
+      "random_roc_auc": 0.8420806124592244,
+      "roc_auc": 0.9573623034090762
+    },
+    "pairwise_auc": {
+      "interpretation": "Размечены только явные пары: Jaccard >= tau (похожи) или 0 (не похожи). Доля положительных — среди размеченных, а не среди всех пар хостов.",
+      "judged_population_prevalence": 0.021196835869603775,
+      "n_pairs": 5985,
+      "n_positive": 2149,
+      "population_positive_rate": 0.011960864378417762,
+      "positive_rate": 0.35906432748538014,
+      "split": "test",
+      "unjudged_share": 0.435724065044556
+    },
+    "partner_ranking": {
+      "all": {
+        "embedding": {
+          "mrr": 0.8896268555628786,
+          "mrr_ci": [
+            0.8761095982419939,
+            0.9022933926282228
+          ],
+          "n_hosts": 1581,
+          "recall_at_n": 0.5397722877079437
+        },
+        "history": {
+          "mrr": 0.9386040616010387,
+          "n_hosts": 1581,
+          "recall_at_n": 0.6315887472079209
+        },
+        "lift_vs_best_baseline": -0.0521809014491334,
+        "popularity": {
+          "mrr": 0.614350267599213,
+          "n_hosts": 1581,
+          "recall_at_n": 0.2070475676679922
+        }
+      },
+      "k_neighbors": 10,
+      "n_candidates": 24312,
+      "new": {
+        "embedding": {
+          "mrr": 0.1801304106669192,
+          "mrr_ci": [
+            0.16682449337357516,
+            0.1950353714521245
+          ],
+          "n_hosts": 1148,
+          "recall_at_n": 0.28479418861068145
+        },
+        "history": {
+          "mrr": 8.284729204963049e-05,
+          "n_hosts": 1148,
+          "recall_at_n": 0.0
+        },
+        "lift_vs_best_baseline": 1.332715524311519,
+        "popularity": {
+          "mrr": 0.07721919316333403,
+          "n_hosts": 1148,
+          "recall_at_n": 0.046984413402204724
+        }
+      },
+      "target_coverage": 0.9511227583371872,
+      "top_n": 10
+    },
+    "retrieval": {
+      "by_k": {
+        "1": {
+          "chance_precision": 0.3967466675850732,
+          "coverage": 0.3622589531680441,
+          "eligible_anchors": 526,
+          "oracle_precision": 1.0,
+          "precision": 1.0,
+          "precision_ci": [
+            1.0,
+            1.0
+          ],
+          "precision_lift": 2.520500061378771,
+          "recall": 0.32976293730702255,
+          "recall_ci": [
+            0.30015804195545315,
+            0.361675227956642
+          ]
+        },
+        "3": {
+          "chance_precision": 0.3967466675850732,
+          "coverage": 0.3622589531680441,
+          "eligible_anchors": 526,
+          "oracle_precision": 0.8346007604562737,
+          "precision": 0.8339670468948035,
+          "precision_ci": [
+            0.8092522179974652,
+            0.8574144486692015
+          ],
+          "precision_lift": 2.1020139928862247,
+          "recall": 0.5390353264964798,
+          "recall_ci": [
+            0.5108374786115327,
+            0.5698168605656204
+          ]
+        },
+        "5": {
+          "chance_precision": 0.3967466675850732,
+          "coverage": 0.3622589531680441,
+          "eligible_anchors": 526,
+          "oracle_precision": 0.7577946768060837,
+          "precision": 0.7577946768060837,
+          "precision_ci": [
+            0.7300190114068441,
+            0.7863212927756654
+          ],
+          "precision_lift": 1.9100215294022402,
+          "recall": 0.6640238120103982,
+          "recall_ci": [
+            0.639827040453409,
+            0.6905711403851006
+          ]
+        }
+      },
+      "judged_anchors": 1452,
+      "ks": [
+        1,
+        3,
+        5
+      ],
+      "split": "test"
+    },
+    "tikhon": {
+      "history": {
+        "mrr": 0.9628634131640659,
+        "n_hosts": 1575,
+        "recall_at_n": 0.7588052181911737
+      },
+      "k_neighbors": 10,
+      "lp_direct": {
+        "mrr": 0.030234649826604124,
+        "mrr_ci": [
+          0.02495470895604842,
+          0.03647160522757347
+        ],
+        "n_hosts": 1575,
+        "recall_at_n": 0.0077021211817302525
+      },
+      "lp_inverted": {
+        "mrr": 0.03092542429780718,
+        "n_hosts": 1575,
+        "recall_at_n": 0.0064769069411615855
+      },
+      "n_candidates": 1574,
+      "popularity": {
+        "mrr": 0.6171191720799104,
+        "n_hosts": 1575,
+        "recall_at_n": 0.22740578133011904
+      },
+      "random": {
+        "mrr": 0.03754077236516687,
+        "n_hosts": 1575,
+        "recall_at_n": 0.005353461506912818
+      },
+      "target_coverage": 0.248168131134063,
+      "top_n": 10,
+      "transfer_direct": {
+        "mrr": 0.9043390889289058,
+        "mrr_ci": [
+          0.8924222500520573,
+          0.9156258159583966
+        ],
+        "n_hosts": 1575,
+        "recall_at_n": 0.6688646957408824
+      },
+      "transfer_soft": {
+        "mrr": 0.8853298775639207,
+        "mrr_ci": [
+          0.8704772112364991,
+          0.8986932308296744
+        ],
+        "n_hosts": 1575,
+        "recall_at_n": 0.5472448436071062
+      }
+    },
+    "triplet_accuracy": {
+      "chance": 0.5,
+      "n_ties": 0,
+      "n_triplets": 2580,
+      "split": "test"
+    }
+  },
+  "metric_status": {
+    "future_link_prediction": "ok",
+    "identity": "ok",
+    "knn_consistency": "ok",
+    "linear_probe": "unavailable: нет labels.csv (внешних меток хостов нет, придумывать их нельзя)",
+    "link_learned": "ok",
+    "pairwise_pr_auc": "ok",
+    "pairwise_roc_auc": "ok",
+    "partner_ranking": "ok",
+    "precision_at_k": "ok",
+    "recall_at_k": "ok",
+    "tikhon": "ok",
+    "triplet_accuracy": "ok"
+  },
+  "metrics": {
+    "consistency@10_mean": 0.1541526743241919,
+    "consistency@10_median": 0.06666666666666667,
+    "consistency@10_std": 0.19458462116429662,
+    "consistency@20_mean": 0.17107262669068093,
+    "consistency@20_median": 0.09999999999999999,
+    "consistency@20_std": 0.17953159721567347,
+    "consistency@5_mean": 0.13574913097226635,
+    "consistency@5_median": 0.0,
+    "consistency@5_std": 0.20607434413404935,
+    "identity_mrr": 0.5713855162205133,
+    "identity_pair_roc_auc": 0.9757935943117665,
+    "identity_top1": 0.4771450154233501,
+    "jaccard@10_mean": 0.10022076779654339,
+    "jaccard@10_median": 0.03508771929824561,
+    "jaccard@10_std": 0.14582057333191178,
+    "jaccard@20_mean": 0.10799339918584794,
+    "jaccard@20_median": 0.05405405405405406,
+    "jaccard@20_std": 0.13241839126291496,
+    "jaccard@5_mean": 0.09151018226641833,
+    "jaccard@5_median": 0.0,
+    "jaccard@5_std": 0.15969522770479377,
+    "link_learned_history_roc_auc": 0.8969122692237371,
+    "link_learned_new_popularity_roc_auc": 0.9287850765753429,
+    "link_learned_new_random_roc_auc": 0.8254572055683388,
+    "link_learned_new_roc_auc": 0.9285320592407106,
+    "link_learned_popularity_roc_auc": 0.9473403231445143,
+    "link_learned_pr_auc": 0.9662348645472112,
+    "link_learned_pr_auc_lift": 1.9324697290944224,
+    "link_learned_random_roc_auc": 0.8567425746007332,
+    "link_learned_roc_auc": 0.9674302871931305,
+    "link_learned_seen_popularity_roc_auc": 0.588524927893021,
+    "link_learned_seen_random_roc_auc": 0.5887505507589018,
+    "link_learned_seen_roc_auc": 0.6739895406449654,
+    "link_new_pr_auc": 0.13234553446950342,
+    "link_new_roc_auc": 0.39924959177451935,
+    "link_pr_auc": 0.42596663262122486,
+    "link_pr_auc_at_natural_prevalence": 0.006653331655092162,
+    "link_pr_auc_lift": 0.8519332652424497,
+    "link_roc_auc": 0.42131089214751216,
+    "link_seen_roc_auc": 0.5343858477345466,
+    "ndcg@10_mean": 0.18180072188007898,
+    "ndcg@10_median": 0.08498599590844298,
+    "ndcg@10_std": 0.23045008261423913,
+    "ndcg@20_mean": 0.20873884808287071,
+    "ndcg@20_median": 0.1260030112483651,
+    "ndcg@20_std": 0.22244634223947243,
+    "ndcg@5_mean": 0.15497999393889728,
+    "ndcg@5_median": 0.0,
+    "ndcg@5_std": 0.24029043962369315,
+    "pair_pr_auc": 0.999483089744607,
+    "pair_pr_auc_at_judged_prevalence": 0.9966975112730615,
+    "pair_pr_auc_lift": 2.7146699855934293,
+    "pair_roc_auc": 0.9996361231436107,
+    "partner_history_mrr": 0.9461664230862826,
+    "partner_lift": -0.037814862900188616,
+    "partner_mrr": 0.9105154123059657,
+    "partner_new_history_mrr": 8.118814449056834e-05,
+    "partner_new_lift": 2.139237771233676,
+    "partner_new_mrr": 0.26458974987859624,
+    "partner_new_popularity_mrr": 0.08160660419953138,
+    "partner_new_recall@10": 0.33078391803909235,
+    "partner_popularity_mrr": 0.6694043977132367,
+    "partner_recall@10": 0.5184415812916983,
+    "precision@1": 0.9997280021759826,
+    "precision@3": 0.8567513110995804,
+    "precision@5": 0.7835798340598399,
+    "precision_lift@1": 2.4829528485089836,
+    "precision_lift@3": 2.1266520426913114,
+    "precision_lift@5": 1.9433640994218233,
+    "recall@1": 0.3016892505930786,
+    "recall@3": 0.518245361667388,
+    "recall@5": 0.6499886271114899,
+    "tikhon_history_mrr": 0.9642250075065771,
+    "tikhon_history_recall@10": 0.696073683293367,
+    "tikhon_lp_direct_mrr": 0.022208967880588196,
+    "tikhon_lp_direct_recall@10": 0.005414298703845744,
+    "tikhon_lp_inverted_mrr": 0.023513042854885646,
+    "tikhon_lp_inverted_recall@10": 0.0032442409225317166,
+    "tikhon_popularity_mrr": 0.6712668627139676,
+    "tikhon_popularity_recall@10": 0.2201326540630897,
+    "tikhon_random_mrr": 0.029680410189964465,
+    "tikhon_random_recall@10": 0.004367478052579591,
+    "tikhon_transfer_direct_mrr": 0.9206326269896463,
+    "tikhon_transfer_direct_recall@10": 0.6305253122209352,
+    "tikhon_transfer_soft_mrr": 0.901419398018164,
+    "tikhon_transfer_soft_recall@10": 0.5295670059818113,
+    "triplet_accuracy": 0.9993916946417177
+  },
+  "metrics_ci": {
+    "consistency@10_mean": [
+      0.07534071550255537,
+      0.202213788741303
+    ],
+    "consistency@10_median": [
+      0.0,
+      0.1
+    ],
+    "consistency@10_std": [
+      0.1528601683437167,
+      0.22304318100888088
+    ],
+    "consistency@20_mean": [
+      0.08575383304940376,
+      0.22343453510436434
+    ],
+    "consistency@20_median": [
+      0.0,
+      0.15
+    ],
+    "consistency@20_std": [
+      0.14673727468108355,
+      0.20319325850097145
+    ],
+    "consistency@5_mean": [
+      0.06682282793867121,
+      0.18026565464895636
+    ],
+    "consistency@5_median": [
+      0.0,
+      0.0
+    ],
+    "consistency@5_std": [
+      0.1596261584340424,
+      0.23571100147932098
+    ],
+    "identity_mrr": [
+      0.47265976668541565,
+      0.654041274059567
+    ],
+    "identity_pair_roc_auc": [
+      0.9723415701934881,
+      0.9807037333760615
+    ],
+    "identity_top1": [
+      0.3803236797274276,
+      0.5607594936708861
+    ],
+    "jaccard@10_mean": [
+      0.04776149583930133,
+      0.13353289013900804
+    ],
+    "jaccard@10_median": [
+      0.0,
+      0.05263157894736842
+    ],
+    "jaccard@10_std": [
+      0.11002131154222171,
+      0.17250607939758641
+    ],
+    "jaccard@20_mean": [
+      0.052514876573483624,
+      0.14313960841961654
+    ],
+    "jaccard@20_median": [
+      0.0,
+      0.08108108108108109
+    ],
+    "jaccard@20_std": [
+      0.10158063933563294,
+      0.1536289176864314
+    ],
+    "jaccard@5_mean": [
+      0.044283720018387825,
+      0.12268957762316396
+    ],
+    "jaccard@5_median": [
+      0.0,
+      0.0
+    ],
+    "jaccard@5_std": [
+      0.11984638767123917,
+      0.18629821908522212
+    ],
+    "link_learned_history_roc_auc": [
+      0.8696094450852235,
+      0.9127629733520337
+    ],
+    "link_learned_new_popularity_roc_auc": [
+      0.9057225815278728,
+      0.9599505767746618
+    ],
+    "link_learned_new_random_roc_auc": [
+      0.8027096317669264,
+      0.8655425367684512
+    ],
+    "link_learned_new_roc_auc": [
+      0.9047827738468713,
+      0.9563266387864914
+    ],
+    "link_learned_popularity_roc_auc": [
+      0.9321542224451216,
+      0.976665536352053
+    ],
+    "link_learned_pr_auc": [
+      0.9556148067069766,
+      0.9803802094377227
+    ],
+    "link_learned_pr_auc_lift": [
+      1.9112296134139533,
+      1.9607604188754455
+    ],
+    "link_learned_random_roc_auc": [
+      0.8276870590063516,
+      0.9004600523366235
+    ],
+    "link_learned_roc_auc": [
+      0.9573623034090762,
+      0.9802445294431508
+    ],
+    "link_learned_seen_popularity_roc_auc": [
+      0.4267706438245401,
+      0.7051609322754333
+    ],
+    "link_learned_seen_random_roc_auc": [
+      0.5034364261168385,
+      0.6463323975352688
+    ],
+    "link_learned_seen_roc_auc": [
+      0.6458112239741257,
+      0.7153944136941491
+    ],
+    "link_new_pr_auc": [
+      0.12128371938632893,
+      0.1420040214367993
+    ],
+    "link_new_roc_auc": [
+      0.3081546242679196,
+      0.46103320049510804
+    ],
+    "link_pr_auc": [
+      0.37703442145980604,
+      0.45549117956224444
+    ],
+    "link_pr_auc_at_natural_prevalence": [
+      0.0037941083796979476,
+      0.00841113369996908
+    ],
+    "link_pr_auc_lift": [
+      0.7540688429196121,
+      0.9109823591244889
+    ],
+    "link_roc_auc": [
+      0.3159969081418768,
+      0.48000072013682604
+    ],
+    "link_seen_roc_auc": [
+      0.5136261956813652,
+      0.5655100313321205
+    ],
+    "ndcg@10_mean": [
+      0.08806879988952489,
+      0.24034760701427021
+    ],
+    "ndcg@10_median": [
+      0.0,
+      0.14372121335325472
+    ],
+    "ndcg@10_std": [
+      0.1829978635207838,
+      0.26083844899342035
+    ],
+    "ndcg@20_mean": [
+      0.1035778553850041,
+      0.2742638045318295
+    ],
+    "ndcg@20_median": [
+      0.0,
+      0.20757321408565832
+    ],
+    "ndcg@20_std": [
+      0.1834141275563011,
+      0.2500465976927237
+    ],
+    "ndcg@5_mean": [
+      0.07588825162391845,
+      0.2057102036290677
+    ],
+    "ndcg@5_median": [
+      0.0,
+      0.0
+    ],
+    "ndcg@5_std": [
+      0.18622928483762183,
+      0.2731352578288465
+    ],
+    "pair_pr_auc": [
+      0.9990960911771564,
+      0.9999977878997341
+    ],
+    "pair_pr_auc_at_judged_prevalence": [
+      0.9949223153141781,
+      0.9999462465118354
+    ],
+    "pair_pr_auc_lift": [
+      2.6208289972594927,
+      2.7832210377334707
+    ],
+    "pair_roc_auc": [
+      0.9993440138931619,
+      0.9999986337212325
+    ],
+    "partner_history_mrr": [
+      0.9386040616010387,
+      0.9587829670381367
+    ],
+    "partner_lift": [
+      -0.0521809014491334,
+      -0.018098878189762767
+    ],
+    "partner_mrr": [
+      0.8896268555628786,
+      0.9414300709072941
+    ],
+    "partner_new_history_mrr": [
+      7.804439939208824e-05,
+      8.284729204963049e-05
+    ],
+    "partner_new_lift": [
+      1.332715524311519,
+      3.3587820843594938
+    ],
+    "partner_new_mrr": [
+      0.1801304106669192,
+      0.418435138963619
+    ],
+    "partner_new_popularity_mrr": [
+      0.07160244130539231,
+      0.09599817812986777
+    ],
+    "partner_new_recall@10": [
+      0.2795664103515729,
+      0.4279911551550226
+    ],
+    "partner_popularity_mrr": [
+      0.580905865570105,
+      0.8129570599703922
+    ],
+    "partner_recall@10": [
+      0.4998739199634176,
+      0.5397722877079437
+    ],
+    "precision@1": [
+      0.9991840065279478,
+      1.0
+    ],
+    "precision@3": [
+      0.8339670468948035,
+      0.8743257820927722
+    ],
+    "precision@5": [
+      0.7577946768060837,
+      0.813915857605178
+    ],
+    "precision_lift@1": [
+      2.2656863371468767,
+      2.662672147001303
+    ],
+    "precision_lift@3": [
+      1.9809479787028512,
+      2.2969941564848586
+    ],
+    "precision_lift@5": [
+      1.8440780381632345,
+      2.075992730699995
+    ],
+    "recall@1": [
+      0.27198282929838585,
+      0.32976293730702255
+    ],
+    "recall@3": [
+      0.4737154781864196,
+      0.5419852803192647
+    ],
+    "recall@5": [
+      0.6074869620259097,
+      0.6784551072981618
+    ],
+    "tikhon_history_mrr": [
+      0.9628634131640659,
+      0.9656257749211958
+    ],
+    "tikhon_history_recall@10": [
+      0.5793084762000192,
+      0.7588052181911737
+    ],
+    "tikhon_lp_direct_mrr": [
+      0.011550703747209344,
+      0.030234649826604124
+    ],
+    "tikhon_lp_direct_recall@10": [
+      0.0021745976608089257,
+      0.0077021211817302525
+    ],
+    "tikhon_lp_inverted_mrr": [
+      0.011020617904859219,
+      0.03092542429780718
+    ],
+    "tikhon_lp_inverted_recall@10": [
+      0.0008962931341991607,
+      0.0064769069411615855
+    ],
+    "tikhon_popularity_mrr": [
+      0.58336631295423,
+      0.8133151031077628
+    ],
+    "tikhon_popularity_recall@10": [
+      0.20380653378573288,
+      0.2291856470734173
+    ],
+    "tikhon_random_mrr": [
+      0.02202059296058283,
+      0.03754077236516687
+    ],
+    "tikhon_random_recall@10": [
+      0.0022746107856714405,
+      0.005474361865154514
+    ],
+    "tikhon_transfer_direct_mrr": [
+      0.9043390889289058,
+      0.9434027198074345
+    ],
+    "tikhon_transfer_direct_recall@10": [
+      0.5497056259355916,
+      0.6730056149863314
+    ],
+    "tikhon_transfer_soft_mrr": [
+      0.8853298775639207,
+      0.9267924125999248
+    ],
+    "tikhon_transfer_soft_recall@10": [
+      0.4617513419785014,
+      0.5797048323598264
+    ],
+    "triplet_accuracy": [
+      0.9984727915762398,
+      1.0
+    ]
+  },
+  "n_bootstrap": 200,
+  "n_embedded_hosts": 6453,
+  "n_hosts": 1581,
+  "reference_info": {
+    "cohort_policy": "train_only",
+    "cohort_sha256": "a47e1acf719b8af0de81f7e52327f5c382c553d638ec567118ab30a4b2c84e98",
+    "data_kind": "lanl_declared",
+    "evaluable_coverage": 0.24500232450023246,
+    "features_sha256": "3699053c32bd5ca4307058b7ac721181a3ab6e49664bb7c51a3d8958395a1b0c",
+    "files_sha256": {
+      "edges.csv": "8edd61cd9c8c426dcaa6f76754d06f1cd9fa49455842f7f47da91ab3a24e8566",
+      "eval_hosts.csv": "c4254270bae3a30aae8e58f8a5c2ff4d3a021b087befef754704851d0d5d865f",
+      "features.csv": "3699053c32bd5ca4307058b7ac721181a3ab6e49664bb7c51a3d8958395a1b0c",
+      "neighbors.csv": "4c3c7c4d351240ded36f2a03119813bf3fc8fe14303c30735b1e5487fd1e9a19",
+      "pairs.csv": "fc184f444a36acacf121725d2a78457e7a2d50f2a75ffb33eee9d647c88df613",
+      "partners.csv": "7cb79e85efbedf7b994ecbed1bfb5e8334ef127c09264a1e263b132c2ddcc97f",
+      "triplets.csv": "a91f77d82bd70c09a0b35db1d573b9fec76fbd217491c5f85f5dffe5393195b5"
+    },
+    "fit_reference_files_sha256": {
+      "edges.csv": "1ee9da99e4ccd6d32bff43c19390c55ba8e29f2486debcaef2c6a4a0fda59315",
+      "eval_hosts.csv": "2520a61d2e07940128502b4aae3c3070172abcfc529f46a364a9bae9c68f9bf5",
+      "features.csv": "dbfffa916f66b78ff00e4b08a1ca820fd71a9a330ac5109738fc406b904c99fb",
+      "neighbors.csv": "a8baa8b2bd6cef5b3a369fc269c88ff010fdb2a515648e5ae63f6bb31b838c7d",
+      "pairs.csv": "286eca14597c9546e26d988ff38272cc7eb5fb97d1ffb64a04db52b894051b13",
+      "partners.csv": "96ad4f6ea91ff3eb637868f145b500a9a9fe5584da0723b1c11a36d3ee13ed62",
+      "triplets.csv": "cc9ce9aa4dd1676474ab6e35a38a57ca8d4dce3a94bf62d91f8be4986ee5949b"
+    },
+    "ground_truth": false,
+    "kind": "heldout_temporal_behavior_proxy",
+    "labels_source": null,
+    "n_cohort": 6453,
+    "n_evaluable": 1581,
+    "neighbors_sha256": "4c3c7c4d351240ded36f2a03119813bf3fc8fe14303c30735b1e5487fd1e9a19",
+    "provenance_verified": false,
+    "provenance_verified_by_pipeline": false,
+    "real_lanl_declared": true,
+    "source_window": "train",
+    "synthetic": false,
+    "target_window": "test",
+    "test_start_utc": "1970-01-14T12:30:00Z",
+    "train_end_utc": "1970-01-02T11:59:59Z"
+  },
+  "seed": 0,
+  "split": "test",
+  "submission": "scoreboard/submissions/trace_persistent_contacts/embeddings.csv",
+  "summary": [
+    {
+      "chance": 0.004712543695305299,
+      "ci": [
+        0.07534071550255537,
+        0.202213788741303
+      ],
+      "group": "Поведение",
+      "metric": "consistency@10_mean",
+      "title": "Соседи@10",
+      "value": 0.1541526743241919
+    },
+    {
+      "chance": 0.8567425746007332,
+      "ci": [
+        0.9573623034090762,
+        0.9802445294431508
+      ],
+      "group": "Будущие связи",
+      "metric": "link_learned_roc_auc",
+      "title": "Связь, AUC",
+      "value": 0.9674302871931305
+    },
+    {
+      "chance": 0.08160660419953138,
+      "ci": [
+        0.1801304106669192,
+        0.418435138963619
+      ],
+      "group": "Будущие связи",
+      "metric": "partner_new_mrr",
+      "title": "Новые собеседники, MRR",
+      "value": 0.26458974987859624
+    },
+    {
+      "chance": 0.5,
+      "ci": [
+        0.9993440138931619,
+        0.9999986337212325
+      ],
+      "group": "Общие собеседники",
+      "metric": "pair_roc_auc",
+      "title": "Пары, AUC",
+      "value": 0.9996361231436107
+    },
+    {
+      "chance": 0.000942263647600007,
+      "ci": [
+        0.3803236797274276,
+        0.5607594936708861
+      ],
+      "group": "Узнаваемость",
+      "metric": "identity_top1",
+      "title": "Узнаваемость, Top-1",
+      "value": 0.4771450154233501
+    }
+  ],
+  "test_windows": [
+    "test",
+    "test_day15",
+    "test_day16"
+  ],
+  "unavailable_metrics": [
+    "linear_probe: нет labels.csv (внешних меток хостов нет, придумывать их нельзя)"
+  ]
+}
