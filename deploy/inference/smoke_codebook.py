@@ -47,7 +47,8 @@ def check(url, csv, request_timeout=60, deadline=900):
         assert status['status'] != 'failed', status
         if status['status'] == 'complete':
             break
-        if monotonic() >= next_prediction:
+        # Measure during actual encoder calls, not just worker startup/loading.
+        if status.get('completed', 0) > 0 and monotonic() >= next_prediction:
             started_at = monotonic()
             during = request('/v1/predict', {'csv': csv})
             elapsed = monotonic() - started_at
@@ -59,6 +60,7 @@ def check(url, csv, request_timeout=60, deadline=900):
     else:
         raise AssertionError('Real SHAP did not finish before deadline')
     assert concurrent_seconds, 'No predict finished while SHAP was running; use a larger observation'
+    assert request('/v1/predict', {'csv': csv}) == prediction, 'SHAP changed later predictions'
     result = status['result']
     assert result['grouping'] == 'service'
     assert result['model']['checkpoint_sha256'] == expected
