@@ -3,10 +3,11 @@ const { expect, test } = require('@playwright/test');
 
 test('uploaded traffic is embedded, visualized and restored from PostgreSQL', async ({ page }) => {
   test.skip(!process.env.PT_TEST_DATABASE_URL, 'requires disposable PostgreSQL and the real inference service');
-  await page.goto('/lab/');
-  await page.getByLabel('Имя пользователя').fill('browser-test');
+  // Keep uploaded/saved data separate from the shared demo account.
+  await page.goto('/lab/register/');
+  await page.getByLabel('Имя пользователя').fill('inference-review');
   await page.getByLabel('Пароль').fill(process.env.PT_LAB_TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await page.getByRole('button', { name: 'Зарегистрироваться', exact: true }).click();
   await expect(page.locator('body')).toHaveAttribute('data-ml-enabled', 'true');
   const csv = 'src,dst,bytes,packets,proto,dst_port\nalpha,beta,800,10,tcp,443\nalpha,gamma,150,2,udp,53\nbeta,gamma,900,5,tcp,80\n';
   const result = page.waitForResponse(r => r.url().endsWith('/api/inference/embeddings'));

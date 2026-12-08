@@ -271,7 +271,7 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
                     if exc.code == 502 and digest is not None:
                         return error(502, "Модель вернула некорректные эмбеддинги.")
             except (OSError, ValueError):
-                pass
+                logging.getLogger("pt.operator").warning("Inference request failed", exc_info=True)
             return error(503, "Модель временно недоступна.")
 
         @app.post("/api/inference")

@@ -115,6 +115,22 @@ def add_routes(app, inference_url, user, error, engine=None):
         with engine.begin() as db:
             db.execute(update(jobs).where(jobs.c.id == key, jobs.c.owner_id == ticket["owner"]).values(**values))
 
+    def ticket_count():
+        if engine is None:
+            for key in list(tickets):
+                if time() - tickets[key]["created"] > 3600:
+                    del tickets[key]
+            return len(tickets)
+        from datetime import datetime, timedelta, timezone
+        from sqlalchemy import func, select
+        from .resources import jobs
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        with engine.connect() as db:
+            return db.execute(select(func.count()).select_from(jobs).where(
+                jobs.c.result["_kind"].as_string() == "pair-explanation-job/1",
+                jobs.c.created >= cutoff,
+            )).scalar_one()
+
     def call(url, payload=None):
         request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None,
                                          headers={"Content-Type": "application/json"})
@@ -150,10 +166,7 @@ def add_routes(app, inference_url, user, error, engine=None):
                 raise ValueError("Invalid pair")
         except (ValueError, KeyError, TypeError, RecursionError):
             return error(422, "Нужны исходный CSV и два разных устройства.")
-        for key in list(tickets):
-            if time() - tickets[key]["created"] > 3600:
-                del tickets[key]
-        if len(tickets) >= 128:
+        if await run_in_threadpool(ticket_count) >= 128:
             return error(429, "Слишком много расчётов. Повторите позже.")
         try:
             result = await run_in_threadpool(call, upstream, {"csv": csv, "a": first, "b": second, "grouping": grouping})

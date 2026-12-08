@@ -1,4 +1,8 @@
-FROM docker.io/library/python:3.14-slim
+ARG PT_RUNTIME_IMAGE=docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM ${PT_RUNTIME_IMAGE}
+USER root
+ARG PT_BUILD_COMMIT=unknown
+ENV PT_BUILD_COMMIT=${PT_BUILD_COMMIT}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
     && find /var/lib/apt/lists -type f -delete
@@ -6,8 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_
 ENV PT_MODEL_VERSION=multiday-codebook-v1 PT_MODEL_ADAPTER=deploy.inference.codebook PT_MODEL_DIR=/models
 ENV MPLCONFIGDIR=/tmp/pt-mpl XDG_CACHE_HOME=/tmp/pt-cache NUMBA_CACHE_DIR=/tmp/pt-numba
 WORKDIR /srv/inference
-COPY deploy/inference/requirements.txt deploy/inference/requirements-codebook.txt ./
-RUN pip install --no-cache-dir -r requirements-codebook.txt
+COPY deploy/inference/requirements.txt deploy/inference/requirements-codebook.txt deploy/inference/requirements-codebook.lock ./
+RUN pip install --no-cache-dir -r requirements-codebook.txt -c requirements-codebook.lock && pip check
 # Keep security refreshes after the large dependency layer to reuse its cache.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade libssl3t64 openssl openssl-provider-legacy \

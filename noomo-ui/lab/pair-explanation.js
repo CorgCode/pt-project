@@ -38,6 +38,24 @@
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
   const measure = find(".pair-protocols select");
   const grouping = find(".pair-grouping select");
+  const caseChoice = find("#model-example");
+  let catalogue;
+  async function examples() {
+    if (!catalogue) {
+      const data = await api("/model/assets/examples/index.json");
+      if (data.schema !== "model-examples/1" || !Array.isArray(data.examples) || !data.examples.length)
+        throw Error("Список модельных примеров повреждён.");
+      catalogue = data;
+      if (caseChoice) {
+        caseChoice.replaceChildren(...data.examples.map(item => {
+          const option = el("option", item.label); option.value = item.id; return option;
+        }));
+        caseChoice.value = data.default;
+      }
+    }
+    return catalogue;
+  }
+  caseChoice?.addEventListener("change", () => loadExample({scroll:false, scheme:grouping.value, caseId:caseChoice.value}));
   grouping.addEventListener("change", () => {
     if (!csv) { loadExample({scroll: false, scheme: grouping.value}); return; }
     generation++; report = null; body.hidden = true;
@@ -282,16 +300,19 @@
     }
     return data;
   }
-  async function loadExample({scroll = true, scheme = "service"} = {}) {
+  async function loadExample({scroll = true, scheme = "service", caseId} = {}) {
     const request = ++generation;
     example.disabled = true;
     body.hidden = true;
     message("Загружаю сохранённый расчёт настоящей модели…");
     try {
-      let data = await api("/model/assets/leader-day90-pair.json");
+      const list = await examples();
+      const entry = list.examples.find(item => item.id === (caseId || caseChoice?.value || list.default));
+      if (!entry) throw Error("Выбранный модельный пример не найден.");
+      let data = await api(entry.protocol);
       verify(data);
       if (scheme === "service") {
-        const service = await api("/model/assets/leader-day90-service.json");
+        const service = await api(entry.service);
         if (service.base_sha256 !== data.sha256 || service.result.input_sha256 !== data.input_sha256 ||
             service.result.a !== data.a || service.result.b !== data.b)
           throw Error("Сохранённые группировки относятся к разным данным. Обновите страницу.");
@@ -304,6 +325,7 @@
       encode.hidden = calculate.hidden = true;
       signIn.hidden = true;
       grouping.disabled = false;
+      if (caseChoice) caseChoice.value = entry.id;
       encode.disabled = true;
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);

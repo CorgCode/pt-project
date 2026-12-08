@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import importlib
 import json
+import logging
 import os
 import re
 from secrets import token_urlsafe
@@ -146,6 +147,7 @@ async def start_explanation(request: Request):
             job.update(status="failed", error="Invalid model observation or host pair")
         except Exception:
             # Discard model caches after a failed calculation or broken IPC.
+            logging.getLogger("pt.inference").exception("Model explanation failed")
             await asyncio.to_thread(worker.close)
             job.update(status="failed", error="The model explanation could not be calculated")
         finally:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from time import monotonic
 
 import numpy as np
 
@@ -177,6 +178,7 @@ class PairGame:
 
 
 def explain_pair(adapter, prepared, first, second, *, reference=None, progress=None, grouping="protocol"):
+    started = monotonic()
     labels = group_labels(grouping)
     import shap
     refs = [reference] if reference is not None else reference_hosts(prepared[0], prepared[1], first, second)
@@ -238,5 +240,21 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
                       for key in ("flows", "sent_bytes", "received_bytes", "packets", "peers")}}
         for rows in zip(*summaries, strict=True)
     ]
+    if getattr(adapter, "model", None) is not None:
+        from .provenance import runtime
+        payload["calculation"] = {
+            "status": "REAL", "runtime": runtime(adapter), "seconds": monotonic() - started,
+            "input_records": len(prepared[0]), "input_hosts": len(prepared[1]),
+            "background_size": len(refs), "active_group_count": len(active),
+            "record_shares": {
+                name: [row["flows"] / max(1, sum(item["flows"] for item in rows)) for row in rows]
+                for name, rows in payload["traffic"].items()},
+            "record_shares_denominator": "incident records per host; self-flows counted once as outgoing; reference is mean background counts",
+            "output_origins": {
+                "pair_cosine": {"value": "cosine of freshly encoded vectors", "contributions": "exact multi-output SHAP"},
+                "pair_distance": {"value": "1 - pair_cosine at each counterfactual", "derived_from": "pair_cosine",
+                                  "contributions": "exact multi-output SHAP, not copied or rescaled saved contributions"},
+                "nearest_margin": {"value": "pair_cosine - cosine(A, fixed runner) at each counterfactual",
+                                   "contributions": "exact multi-output SHAP"}}}
     payload["sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return payload

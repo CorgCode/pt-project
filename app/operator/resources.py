@@ -6,6 +6,8 @@ from uuid import uuid4
 from fastapi import Request
 from sqlalchemy import JSON, Column, ForeignKey, String, Table, insert, select, update
 
+from hostquery.schema import SCHEMA
+
 from .database import metadata, workspaces
 
 jobs = Table(
@@ -40,7 +42,8 @@ def embedding_result(engine, owner, job):
         return None
     with engine.connect() as db:
         return db.execute(select(jobs.c.result).where(
-            jobs.c.id == job, jobs.c.owner_id == owner, jobs.c.status == "succeeded"
+            jobs.c.id == job, jobs.c.owner_id == owner, jobs.c.status == "succeeded",
+            jobs.c.result["schema"].as_string() == SCHEMA,
         )).scalar_one_or_none()
 
 

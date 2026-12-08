@@ -1,5 +1,73 @@
 # PT Network deployment
 
+## Complete Codebook release
+
+The complete stack has a single launcher, `python3 deploy/codebook.py start`.
+It checks the original checkpoint and frozen-source hashes before starting the
+database, creates private per-installation secrets, runs Alembic and runtime
+grants, starts Codebook and the site, creates the first account, and checks the
+public examples. PostgreSQL and inference have no published ports. Registration
+is closed; the first account password is entered interactively and is not put in
+the image, command arguments or logs.
+
+For the packaged release, extract the archive, enter `pt-network-codebook`, then:
+
+```sh
+python3 deploy/codebook.py start --domain network.example.com
+```
+
+The package contains the verified model under `models/`, all real examples,
+source code, and, when supplied, architecture-specific images. The launcher
+checks packaged files, loads the supplied images and uses them without rebuilding.
+Do not mix arm64 and amd64 releases. Source checkouts can instead pass
+`--models /absolute/path/to/verified-model-release`; the same command builds
+the images from the checked-out Dockerfiles with locked dependencies.
+
+The host needs Python 3.11+, Docker with Compose supporting `up --wait`, at
+least 8 GB available to Docker, two CPU cores and sufficient disk for the model,
+images and database. For automatic HTTPS, point the hostname at the server and
+make ports 80/443 available. Caddy obtains and renews certificates; its state and
+PostgreSQL are in persistent named volumes. An existing 4 GB VPS is insufficient
+for this full live-model stack. Static examples alone do not need the model.
+
+For a loopback installation with no DNS or certificates:
+
+```sh
+python3 deploy/codebook.py start --local --port 8850
+python3 deploy/codebook.py check
+python3 deploy/codebook.py status
+python3 deploy/codebook.py backup
+python3 deploy/codebook.py stop
+```
+
+`stop` preserves database and certificate volumes; the next `start` reuses the
+same secrets and account. Keep the private `.state/codebook` directory together
+with database backups. Backup files are PostgreSQL custom-format dumps; restore
+them with `pg_restore` into a separate database before replacing a running one.
+For automated testing, `--password-file` supplies the initial account password;
+the file stays outside the release and its contents are never printed.
+
+All 12 gallery examples use day 90, 10000 flows, 118 devices, the original
+Codebook, five backgrounds, and separately computed protocol/service SHAP.
+Both distance and neighbor margin come from the same multi-output calculation.
+`calculation` records runtime, executed-source hashes, time, active groups,
+traffic shares and how each output is derived. `git_commit` is the checkout HEAD
+at computation time; the source hashes also identify uncommitted source changes.
+The service sidecar still uses `base_sha256` and `result`; no vectors are relabeled
+as a model run. The real full NetFlow CSV can be downloaded from the gallery.
+The frozen model accepts only its source cohort; arbitrary unseen host IDs are
+rejected. Synthetic learning examples remain explicitly labeled and separate.
+
+To regenerate examples, first run `experiments.export_model_examples` with
+`--baseline-only --baseline-dir noomo-ui/model/assets`. Its tolerance is 1e-5;
+only after it passes, run two shards using `--shards 2 --shard-index 0` and `1`
+against the same full CSV and pair plan. Completed scheme results are saved
+atomically and validated on resume. Publish complete results with
+`python -m experiments.publish_model_examples --results <directory> --assets noomo-ui/model/assets`.
+Prepare a portable package with
+`python -m deploy.package_release --models <verified-release> --out <archive.tar.gz>`;
+add `--site-image` and `--inference-image` to include prebuilt images.
+
 ## Audit and implementation order
 
 The audited VPS is Ubuntu 24.04 with Nginx, Podman 4.9.3, two CPUs and about

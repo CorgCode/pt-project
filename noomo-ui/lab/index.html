@@ -32,6 +32,8 @@
   <p class="pair-eyebrow">МОДЕЛЬ / ОБЪЯСНЕНИЕ</p>
   <h3>Влияние сетевых характеристик</h3>
   <p class="pair-intro">SHAP показывает вклад групп трафика в выбор соседа. Переключайте готовый разбор по сервисам или протоколам с учётом направления обмена.</p>
+  <p class="lab-small">Онлайн-разбор принимает полный NetFlow устройств из исходной когорты LANL. Для проверки сервиса скачайте NetFlow LANL в блоке выбора данных.</p>
+  <label class="pair-example">Сохранённая пара<select id="model-example" aria-label="Сохранённая пара"><option value="1">EnterpriseAppServer → Comp965575</option></select></label>
   <label class="pair-grouping">Группировка для SHAP<select aria-label="Группировка для SHAP"><option value="service">Направление × сервис по порту</option><option value="protocol">Направление × протокол</option></select></label>
   <div class="pair-actions">
     <button id="load-model-explanation" type="button" class="text-action">Разобрать реальную пару LANL ↗</button>

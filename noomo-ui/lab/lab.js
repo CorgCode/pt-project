@@ -36,11 +36,13 @@
   status('');
   refreshLayout();
  }
- function select(id){
+ function select(id,{keepComparator=false}={}){
   if(!state)return;
   const selected=state.dataset.find(h=>h.id===id);if(!selected)return;
-  if(state.selected?.id!==id)view={...fullView};
+  if(state.selected?.id!==id){view={...fullView};if(!keepComparator)comparator=null;}
   state.selected=selected;
+  $('download-sample').textContent=state.model?.method==='multiday_codebook'?'Скачать NetFlow LANL ↓':'Скачать учебный CSV ↓';
+  $('download-sample').title=state.model?.method==='multiday_codebook'?'Исходные 10 000 потоков дня 90 для 118 устройств; подходят для онлайн-разбора':'Учебный пример для локального исследования';
   state.near=state.dataset.filter(h=>h!==selected).map(host=>({host,score:math.cosine(selected,host)})).sort((a,b)=>b.score-a.score).slice(0,5);
   $('lab-host').value=id;
   $('selected-name').textContent=id;
@@ -237,7 +239,11 @@
  $('show-more-hosts').addEventListener('click',()=>{directoryLimit+=20;drawDirectory();});
  $('export-neighbors').addEventListener('click',()=>{const quote=s=>'"'+String(s).replaceAll('"','""')+'"';const rows=state.dataset.filter(h=>h!==state.selected).map(h=>({host:h,score:math.cosine(state.selected,h)})).sort((a,b)=>b.score-a.score);download('source_host,neighbor_host,cosine_similarity\n'+rows.map(n=>[quote(state.selected.id),quote(n.host.id),n.score.toFixed(8)].join(',')).join('\n'),'host-neighbors.csv');});
  $('export-report').addEventListener('click',exportReport);
- $('download-sample').addEventListener('click',()=>download(sample,'example-network.csv'));
+ $('download-sample').addEventListener('click',()=>{
+  if(state.model?.method==='multiday_codebook'){
+   const link=element('a');link.href='/model/assets/examples/day90.csv';link.download='lanl-day90.csv';link.click();
+  }else download(sample,'example-network.csv');
+ });
  $('csv-file').addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';upload(file);});
  const drop=$('upload-zone');drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag-over');});drop.addEventListener('dragleave',()=>drop.classList.remove('drag-over'));drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag-over');upload(e.dataTransfer.files[0]);});
  $('lab-host').addEventListener('change',()=>select($('lab-host').value));
@@ -262,7 +268,7 @@
   installModelCase(result,label='Сохранённый пример'){
    preset('model');
    install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},label);
-   state.model=result.model;comparator=result.b;select(result.a);
+   state.model=result.model;comparator=result.b;select(result.a,{keepComparator:true});
   }
  };
  window.__ptSelectHost=select;
