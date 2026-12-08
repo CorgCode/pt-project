@@ -16,7 +16,7 @@
  function status(text,error=false){$('lab-status').textContent=text;$('lab-status').dataset.error=String(error);$('lab-status').hidden=!text;}
  function preset(value){document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===value)));}
  function options(select,hosts,selected){select.replaceChildren(...hosts.map(h=>{const o=element('option',h.id);o.value=h.id;return o;}));select.value=selected;}
- function refreshLayout(){window.ScrollTrigger?.refresh();}
+ function refreshLayout(){requestAnimationFrame(()=>window.ScrollTrigger?.refresh());}
  function install(data,label){
   const k=Math.min(Number($('group-count').value),data.dataset.length);
   $('group-count').value=String(k);
@@ -132,7 +132,7 @@
   const contacts=id=>new Set((state.connections||[]).filter(l=>l.src===id||l.dst===id).map(l=>l.src===id?l.dst:l.src).filter(other=>other!==id));
   const ac=contacts(a.id),bc=contacts(b.id),shared=[...ac].filter(id=>bc.has(id));
   $('soc-pair-context').textContent=!flow?'Для просмотра общих контактов загрузите CSV сетевых взаимодействий.':shared.length?`Общих собеседников в этом файле: ${shared.length}.`:'Общих собеседников в этом файле нет.';
-  $('shared-contact-buttons').replaceChildren(...shared.slice(0,12).map(id=>{const button=element('button',id+' ↗');button.type='button';button.addEventListener('click',()=>{networkMode='traffic';select(id);$('workspace').scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'});});return button;}));
+  $('shared-contact-buttons').replaceChildren(...shared.slice(0,12).map(id=>{const button=element('button',id+' ↗');button.type='button';button.addEventListener('click',()=>{networkMode='traffic';select(id);});return button;}));
  }
  const ns='http://www.w3.org/2000/svg';
  function svg(tag,attributes,text){const e=document.createElementNS(ns,tag);for(const [key,value]of Object.entries(attributes))e.setAttribute(key,String(value));if(text!==undefined)e.textContent=text;return e;}
@@ -183,8 +183,8 @@
   $('host-directory').replaceChildren(...rows.slice(0,directoryLimit).map(({host,score,group})=>{
    const row=element('div',undefined,'directory-row'),info=element('div'),name=element('strong',host.id),detail=element('span',`Группа ${group+1} · сходство ${score.toFixed(3)}`);info.append(name,detail);
    const actions=element('div',undefined,'directory-actions'),choose=element('button',host===state.selected?'Выбрано':'Исследовать ↗'),compare=element('button','Сравнить');choose.type=compare.type='button';choose.disabled=host===state.selected;compare.disabled=host===state.selected;
-   choose.addEventListener('click',()=>{select(host.id);$('workspace').scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'});});
-   compare.addEventListener('click',()=>{comparator=host.id;$('compare-host').value=host.id;drawComparison();document.querySelector('.lab-comparison').scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'});});
+   choose.addEventListener('click',()=>{select(host.id);});
+   compare.addEventListener('click',()=>{comparator=host.id;$('compare-host').value=host.id;drawComparison();});
    actions.append(choose,compare);row.append(info,actions);return row;
   }));
   if(!rows.length)$('host-directory').append(element('p','Ничего не найдено. Измените имя или выберите другую группу.','lab-small'));

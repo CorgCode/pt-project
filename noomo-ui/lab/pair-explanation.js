@@ -39,7 +39,7 @@
   const measure = find(".pair-protocols select");
   const grouping = find(".pair-grouping select");
   const caseChoice = find("#model-example");
-  let catalogue;
+  let catalogue, exampleLoad = 0;
   async function examples() {
     if (!catalogue) {
       const data = await api("/model/assets/examples/index.json");
@@ -302,8 +302,10 @@
   }
   async function loadExample({scroll = true, scheme = "service", caseId} = {}) {
     const request = ++generation;
+    const load = ++exampleLoad;
     example.disabled = true;
-    body.hidden = true;
+    root.setAttribute("aria-busy", "true");
+    save.disabled = true;
     message("Загружаю сохранённый расчёт настоящей модели…");
     try {
       const list = await examples();
@@ -338,9 +340,16 @@
         block: "start",
       });
     } catch (error) {
-      if (request === generation) message(error.message, true);
+      if (request === generation) {
+        body.hidden = true;
+        message(error.message, true);
+      }
     } finally {
-      example.disabled = false;
+      if (load === exampleLoad) {
+        example.disabled = false;
+        save.disabled = false;
+        root.removeAttribute("aria-busy");
+      }
     }
   }
   example.addEventListener("click", () => loadExample());
