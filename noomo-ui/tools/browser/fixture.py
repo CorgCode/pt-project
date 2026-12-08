@@ -59,7 +59,8 @@ with TemporaryDirectory(prefix="pt-lab-browser-") as directory:
     if database_url:
         from alembic import command
         from alembic.config import Config
-        from app.operator.database import DatabaseAccounts, connect_database
+        from app.operator.database import DatabaseAccounts, connect_database, users
+        from sqlalchemy import delete
 
         config = Config(REPO / "deploy/alembic.ini")
         config.set_main_option("prepend_sys_path", str(REPO))
@@ -74,6 +75,8 @@ with TemporaryDirectory(prefix="pt-lab-browser-") as directory:
                 app = create_app(data_dir, origin, endpoint, engine=engine)
                 uvicorn.run(app, host="127.0.0.1", port=18845, access_log=False)
         finally:
+            with engine.begin() as db:
+                db.execute(delete(users).where(users.c.name == "browser-test"))
             engine.dispose()
     else:
         Accounts(data_dir).add("browser-test", os.environ["PT_LAB_TEST_PASSWORD"])

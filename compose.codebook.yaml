@@ -1,0 +1,100 @@
+# Complete local stack; combine with compose.yaml (HTTPS uses compose.production.yaml).
+services:
+  site:
+    image: ${PT_SITE_IMAGE:-pt-site:codebook}
+    environment:
+      PT_DATABASE_URL_FILE: /run/secrets/runtime-url
+      PT_INFERENCE_URL: http://inference:8001/v1/predict
+      PT_ALLOW_REGISTRATION: ${PT_ALLOW_REGISTRATION:-0}
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=2).close()"]
+    secrets:
+      - runtime-url
+    networks: [default, database, model]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      inference:
+        condition: service_healthy
+  postgres:
+    image: ${PT_POSTGRES_IMAGE:-postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37}
+    environment:
+      POSTGRES_DB: pt
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-admin
+    secrets: [pg-admin, pg-owner, pg-app]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-postgres.sh:/docker-entrypoint-initdb.d/10-operator.sh:ro
+    networks: [database]
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d pt -h 127.0.0.1]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    image: ${PT_SITE_IMAGE:-pt-site:codebook}
+    environment:
+      PT_DATABASE_URL_FILE: /run/secrets/migration-url
+    secrets: [migration-url]
+    command: [sh, -ec, "python -m alembic -c deploy/alembic.ini upgrade head && python -m app.operator.grant_runtime"]
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  inference:
+    image: ${PT_INFERENCE_IMAGE:?Set the verified Codebook image}
+    environment:
+      PT_MODEL_VERSION: multiday-codebook-v1
+      PT_MODEL_ADAPTER: deploy.inference.codebook
+      PT_MODEL_DIR: /models
+      PT_MODEL_MANIFEST_SHA256: ${PT_MODEL_MANIFEST_SHA256:?Set the artifact manifest digest}
+    volumes:
+      - type: bind
+        source: ${PT_MODEL_DIR:?Set the verified Codebook release path}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [model]
+    mem_limit: ${PT_MODEL_MEMORY:-6g}
+    cpus: ${PT_MODEL_CPUS:-2}
+    pids_limit: 256
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=2g,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+networks:
+  database:
+    internal: true
+  model:
+    internal: true
+volumes:
+  pgdata:
+secrets:
+  pg-admin:
+    file: ${PT_SECRETS_DIR:?Set the private secrets directory}/pg-admin
+  pg-owner:
+    file: ${PT_SECRETS_DIR}/pg-owner
+  pg-app:
+    file: ${PT_SECRETS_DIR}/pg-app
+  migration-url:
+    file: ${PT_SECRETS_DIR}/migration-url
+  runtime-url:
+    file: ${PT_SECRETS_DIR}/runtime-url

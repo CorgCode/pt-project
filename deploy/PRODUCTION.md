@@ -271,3 +271,22 @@ when it finds the owner's private `/start` message. Use that ID in both places:
 Use a private chat with the bot. Do not put its token in source control or
 send it in a message. Telegram notifications run only after a merge to
 `main` and the corresponding deployment stage is enabled.
+
+### Codebook with pair SHAP
+
+For the reviewed Codebook runtime use `PT_MODEL_VERSION=multiday-codebook-v1`,
+the SHA-256 of its `manifest.json`, `PT_MODEL_MEMORY=6g` and `PT_MODEL_CPUS=2`.
+The model directory must contain the verified checkpoint and frozen source package.
+Neither weights nor raw flows are included in the application image or Git.
+Public SHAP examples are precomputed static artifacts and do not require inference.
+
+The API and model images are separate artifacts. Build the latter with
+`deploy/inference/Containerfile.codebook` for the target architecture and run
+`deploy.inference.smoke_codebook` against the real checkpoint before promotion.
+A traffic-profile image cannot substitute for Codebook in this check.
+Both saved SHAP schemes work publicly; new model calculations require a session.
+
+These limits apply only to live Codebook/SHAP. Precomputed examples are static
+files and do not require changing the running inference service. The complete
+local Compose equivalent is `compose.yaml` plus `compose.codebook.yaml`; see
+[MODEL_EXPLANATIONS.md](../docs/MODEL_EXPLANATIONS.md) for its browser smoke test.

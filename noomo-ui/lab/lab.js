@@ -256,12 +256,12 @@
   installModelVectors(result){
    const selected=state.selected?.id;
    install({dataset:result.dataset,kind:'vectors',stats:result.stats},'Эмбеддинги модели');
-   state.model=result.provenance;
+   state.model=result.provenance;comparator=null;
    select(state.dataset.some(host=>host.id===selected)?selected:state.dataset[0].id);
   },
-  installModelCase(result){
+  installModelCase(result,label='Сохранённый пример'){
    preset('model');
-   install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},'Сохранённый пример');
+   install({dataset:result.embeddings,kind:'vectors',stats:{hosts:result.embeddings.length,dimensions:result.model.dimensions}},label);
    state.model=result.model;comparator=result.b;select(result.a);
   }
  };

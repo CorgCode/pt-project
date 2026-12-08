@@ -27,7 +27,8 @@
     currentModel = null,
     generation = 0,
     mode = "nearest_margin",
-    protocolMeasure = "flows";
+    protocolMeasure = "flows",
+    savedExample = false, modelAccess = false;
   const find = (selector) => root.querySelector(selector);
   const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
   const calculate = find("#calculate-model-pair"), status = find(".pair-status");
@@ -38,6 +39,7 @@
   const measure = find(".pair-protocols select");
   const grouping = find(".pair-grouping select");
   grouping.addEventListener("change", () => {
+    if (!csv) { loadExample({scroll: false, scheme: grouping.value}); return; }
     generation++; report = null; body.hidden = true;
     message("Группировка изменена. Запросите новый SHAP выбранной пары.");
   });
@@ -195,7 +197,7 @@
     title.textContent = `${data.a} → ${data.b}`;
 
     grouping.value = data.grouping || "protocol";
-    grouping.disabled = !csv;
+    grouping.disabled = !csv && !savedExample;
     find(".pair-protocols h3").textContent = data.grouping === "service" ? "Исходящий трафик по сервисам" : "Исходящий трафик по протоколам";
     const groups = occupiedGroups(data);
     find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Исх. — записи от устройства, вх. — записи к нему. Каждая запись относится к одной группе.`;
@@ -267,27 +269,46 @@
       );
   }
   async function api(url, options) {
-    const response = await fetch(url, options),
-      data = await response.json();
-    if (!response.ok) throw Error(data.error || "Сервис модели недоступен.");
+    let response;
+    try { response = await fetch(url, {cache: "no-store", ...options}); }
+    catch { throw Error("Нет связи с сервером. Попробуйте ещё раз."); }
+    const data = await response.json();
+    if (!response.ok) {
+      const error = Error(data.error ||
+        (response.status === 404 ? "Файл расчёта не найден. Обновите страницу или сообщите об ошибке." :
+         `Не удалось получить ответ сервера (HTTP ${response.status}).`));
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
-  async function loadExample({scroll = true} = {}) {
+  async function loadExample({scroll = true, scheme = "service"} = {}) {
     const request = ++generation;
     example.disabled = true;
     body.hidden = true;
     message("Загружаю сохранённый расчёт настоящей модели…");
     try {
-      const data = await api("/model/assets/leader-day90-pair.json");
+      let data = await api("/model/assets/leader-day90-pair.json");
+      verify(data);
+      if (scheme === "service") {
+        const service = await api("/model/assets/leader-day90-service.json");
+        if (service.base_sha256 !== data.sha256 || service.result.input_sha256 !== data.input_sha256 ||
+            service.result.a !== data.a || service.result.b !== data.b)
+          throw Error("Сохранённые группировки относятся к разным данным. Обновите страницу.");
+        data = {...data, ...service.result};
+      }
       if (request !== generation) return;
       verify(data);
       csv = null;
-      grouping.disabled = true;
+      savedExample = true;
+      encode.hidden = calculate.hidden = true;
+      signIn.hidden = true;
+      grouping.disabled = false;
       encode.disabled = true;
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);
       render(data);
-      message("");
+      message("Расчёт выполнен заранее на оригинальной модели. Обе группировки доступны в переключателе выше.");
       if (scroll) root.scrollIntoView({
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
@@ -295,12 +316,30 @@
         block: "start",
       });
     } catch (error) {
-      message(error.message, true);
+      if (request === generation) message(error.message, true);
     } finally {
       example.disabled = false;
     }
   }
-  example.addEventListener("click", loadExample);
+  example.addEventListener("click", () => loadExample());
+  const signIn = find("#model-sign-in");
+  async function access() {
+    try {
+      const state = await api("/api/model-access");
+      modelAccess = state.authenticated && state.configured;
+      if (savedExample || !csv) return;
+      encode.disabled = !modelAccess;
+      signIn.hidden = state.authenticated;
+      message(modelAccess ? "Найдите соседей моделью, затем рассчитайте SHAP выбранной пары."
+        : state.authenticated ? "Онлайн-расчёт не подключён. Готовый пример доступен без него."
+        : "Для расчёта по своим данным войдите в аккаунт.");
+    } catch {
+      if (!savedExample && csv) {
+        signIn.hidden = true;
+        message("Онлайн-расчёт не подключён. Готовый пример доступен без него.");
+      }
+    }
+  }
   encode.addEventListener("click", async () => {
     if (!csv) return;
     const request = ++generation;
@@ -326,7 +365,7 @@
     } catch (error) {
       message(error.message, true);
     } finally {
-      encode.disabled = !csv;
+      encode.disabled = !csv || !modelAccess;
     }
   });
   calculate.addEventListener("click", async () => {
@@ -342,14 +381,24 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csv, a: selected[0], b: selected[1], grouping: grouping.value }),
       });
+      let failures = 0;
       while (request === generation) {
-        const data = await api("/api/explanations/" + job.id);
+        let data;
+        try {
+          data = await api("/api/explanations/" + job.id);
+          failures = 0;
+        } catch (error) {
+          if (error.status && ![502, 503, 504].includes(error.status) || ++failures > 30) throw error;
+          message("Восстанавливаю связь с сервером расчёта…");
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          continue;
+        }
         if (request !== generation) return;
         if (data.status === "failed")
           throw Error("Модель не смогла рассчитать объяснение.");
         if (data.status === "complete") {
           verify(data.result);
-          window.PTResearch.installModelCase(data.result);
+          window.PTResearch.installModelCase(data.result, "Расчёт модели");
           render(data.result);
           message("Расчёт модели завершён. Вклады проверены на аддитивность.");
           return;
@@ -386,22 +435,25 @@
     loadExample,
     setCSV(value) {
       generation++;
+      savedExample = false;
       csv = value;
-      grouping.disabled = !csv;
+      encode.hidden = calculate.hidden = !csv;
+      signIn.hidden = !csv || modelAccess;
+      grouping.disabled = !csv && !savedExample;
       grouping.value = "service";
       report = null;
       body.hidden = true;
-      encode.disabled = !csv;
+      encode.disabled = !csv || !modelAccess;
       calculate.disabled = true;
-      message(
-        "Сначала найдите соседей обученной моделью. Затем можно запросить SHAP выбранной пары.",
-      );
+      message(csv ? "Проверяю подключение для расчёта по своим данным…"
+        : "Для модельного разбора откройте готовый пример LANL или загрузите полный NetFlow.");
+      if (csv) access();
     },
     selection(a, b, model) {
       if (pair && (pair[0] !== a || pair[1] !== b)) generation++;
       pair = [a, b];
       currentModel = model;
-      calculate.disabled = !csv || model?.method !== "multiday_codebook";
+      calculate.disabled = !modelAccess || !csv || model?.method !== "multiday_codebook";
       if (report && (report.a !== a || report.b !== b)) {
         body.hidden = true;
         message(
