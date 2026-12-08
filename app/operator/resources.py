@@ -1,6 +1,8 @@
 """Dataset metadata and inference job records, scoped to the authenticated owner."""
 
 from datetime import datetime, timezone
+import hashlib
+import json
 from uuid import uuid4
 
 from fastapi import Request
@@ -16,6 +18,7 @@ jobs = Table(
     Column("created", String(40), nullable=False),
     Column("finished", String(40)),
     Column("result", JSON(none_as_null=True)),
+    Column("result_sha256", String(64)),
 )
 
 
@@ -31,17 +34,46 @@ def start_job(engine, owner):
 
 
 def finish_job(engine, job, status, result=None):
+    digest = None
+    if status == "succeeded" and result is not None:
+        validate_embedding(result)
+        digest = result_digest(result)
     with engine.begin() as db:
-        db.execute(update(jobs).where(jobs.c.id == job).values(status=status, finished=timestamp(), result=result))
+        db.execute(update(jobs).where(jobs.c.id == job).values(
+            status=status, finished=timestamp(), result=result, result_sha256=digest))
+
+
+def result_digest(result):
+    return hashlib.sha256(json.dumps(result, sort_keys=True, ensure_ascii=True,
+                                     separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def validate_embedding(result):
+    from deploy.inference.adapter import validate_response
+    if not isinstance(result, dict) or not isinstance(result.get("provenance"), dict):
+        raise ValueError("Invalid stored embedding")
+    digest = result["provenance"].get("input_sha256")
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise ValueError("Invalid stored embedding input hash")
+    validate_response(result, digest)
 
 
 def embedding_result(engine, owner, job):
     if not isinstance(job, str) or len(job) != 36:
         return None
     with engine.connect() as db:
-        return db.execute(select(jobs.c.result).where(
+        row = db.execute(select(jobs.c.result, jobs.c.result_sha256).where(
             jobs.c.id == job, jobs.c.owner_id == owner, jobs.c.status == "succeeded"
-        )).scalar_one_or_none()
+        )).one_or_none()
+    if row is None:
+        return None
+    try:
+        validate_embedding(row.result)
+        if row.result_sha256 != result_digest(row.result):
+            return None
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return None
+    return row.result
 
 
 def add_routes(app, engine, user, error):

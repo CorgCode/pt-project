@@ -135,7 +135,8 @@
   return {...raw,model:result.provenance,raw,stats:{...raw.stats,dimensions:result.stats.dimensions},
     dataset:raw.dataset.map(host=>{const {v,norm}=vectors.get(host.id);return {...host,v,norm};})};
  }
- function install(next,data,id=null){const {inference,revision:storedRevision,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+ function install(next,data,id=null){const {inference,inferenceWarning,revision:storedRevision,...saved}=data;state=inference?applyEmbeddings(next,inference):next;
+  state.embeddingUnavailable=!!inferenceWarning;
   payload={...saved,notes:{...data.notes},annotations:{...data.annotations},settings:{groupCount:3,...data.settings}};workspaceId=id;workspaceRevision=storedRevision??null;$('save-workspace-copy').hidden=true;$('group-count').value=payload.settings.groupCount;refreshProfiles();updateEmbeddingAction();selected=state.dataset[0];comparator=null;mode=!state.model&&!data.sample&&next.kind==='flows'?'traffic':'similar';zoom=1;pan={x:0,y:0};limit=30;activeGroup=groups[0];$('host-search').value='';$('contact-search').value='';$('status-filter').value='';$('host-sort').value='name';$('watch-only').checked=false;$('change-search').value='';$('change-filter').value='all';$('workspace-name').value=data.name;$('mode-traffic').disabled=state.kind!=='flows';$('baseline-name').textContent=data.baseline?'Первое окно сохранено с набором.':'Первое окно не загружено.';$('save-state').textContent=id?'Набор открыт':'';renderGroupOptions();select(selected.id);workflow.renderWatch();renderChanges();status('');view(currentView);}
  function openSample(){intent++;importRequest++;baselineRequest++;openRequest++;install(math.parseCSV(sample),{name:'Знакомство с сетью',csv:sample,baseline:'',notes:{},sample:true});}
  async function openChangeScenario(){
@@ -223,6 +224,7 @@
    const button = $('refresh-embeddings');
    button.hidden = !canEmbedFlows(state) || payload.sample;
    button.disabled = refreshingEmbeddings;
+   button.textContent = state.embeddingUnavailable ? 'Пересчитать эмбеддинги' : 'Обновить эмбеддинги';
  }
  function refreshProfiles() {
    $('embedding-model').hidden = payload.sample && !state.model;
@@ -232,7 +234,7 @@
  }
  async function refreshEmbeddings() {
    if (refreshingEmbeddings || !canEmbedFlows(state) || payload.sample) return;
-   const source = payload, request = intent;
+   const source = payload, request = intent, recovering = state.embeddingUnavailable;
    const isCurrent = () => payload === source && intent === request;
    refreshingEmbeddings = true;
    updateEmbeddingAction();
@@ -243,6 +245,7 @@
      const next = applyEmbeddings(state.raw || state, result);
      const selectedId = selected.id, comparisonId = comparator?.id;
      state = next;
+     delete state.embeddingUnavailable;
      payload.inferenceId = result.jobId;
      comparator = state.dataset.find(host => host.id === comparisonId);
      dirty();
@@ -250,7 +253,9 @@
      renderGroupOptions();
      select(selectedId);
      view(currentView);
-     status('Эмбеддинги обновлены. Сохраните набор, чтобы закрепить эту версию модели.');
+     if(recovering && workspaceId){
+       if(await save())status('Эмбеддинги пересчитаны. CSV и заметки сохранены в том же наборе.');
+     }else status('Эмбеддинги обновлены. Сохраните набор, чтобы закрепить эту версию модели.');
    } catch (error) {
      if (isCurrent()) status('Не удалось обновить эмбеддинги: ' + error.message, true);
    } finally {
@@ -466,7 +471,7 @@
  }else root.append(element('p',`Сходство двух состояний ${change.similarity.toFixed(3)}. Группа: ${change.beforeGroup+1} → ${change.afterGroup+1}. Готовые векторы не позволяют показать исходные объёмы и контакты.`,'small'));}
  async function savedList(){const rows=await api('/api/workspaces');$('saved-workspaces').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.title=row.name;button.setAttribute('aria-pressed',String(row.id===workspaceId));button.addEventListener('click',()=>openSaved(row.id));return button;}));if(!rows.length)$('saved-workspaces').append(element('p','Сохранённые наборы появятся здесь.','small'));renderWorkspaceDialog(rows);return rows;}
  function renderWorkspaceDialog(rows){$('workspace-dialog-list').replaceChildren(...rows.map(row=>{const button=element('button',row.name);button.type='button';button.addEventListener('click',()=>{$('workspaces-dialog').close();openSaved(row.id);});return button;}));if(!rows.length)$('workspace-dialog-list').append(element('p','Пока нет сохранённых наборов. Загрузите CSV и нажмите «Сохранить».','small'));}
- async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
+ async function openSaved(id){if(!(await preserve()))return;const request=++openRequest,currentIntent=++intent;try{const data=await api('/api/workspaces/'+id);if(request!==openRequest||currentIntent!==intent)return;const parsed=math.parseCSV(data.csv);importRequest++;baselineRequest++;install(parsed,data,id);await savedList();if(data.inferenceWarning)status(data.inferenceWarning,true);}catch(error){if(currentIntent!==intent)return;status('Не удалось открыть набор: '+error.message,true);}}
  async function save(asCopy=false) {
    if (isGuest()) { openAccount(true); return false; }
    if (saving) { status('Подождите завершения сохранения.'); return false; }

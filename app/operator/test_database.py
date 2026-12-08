@@ -20,7 +20,12 @@ PASSWORD = "example test passphrase"
 
 @pytest.fixture
 def migrated(tmp_path, monkeypatch):
-    url = os.getenv("PT_TEST_DATABASE_URL", f"sqlite:///{tmp_path / 'target.sqlite'}")
+    url = os.getenv("PT_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("SQL integration requires PT_TEST_DATABASE_URL pointing to PostgreSQL")
+    from sqlalchemy.engine import make_url
+    if make_url(url).get_backend_name() != "postgresql":
+        pytest.fail("SQL integration must run against PostgreSQL")
     secret = tmp_path / "db-url"
     secret.write_text(url)
     monkeypatch.setenv("PT_DATABASE_URL_FILE", str(secret))
@@ -112,7 +117,9 @@ def test_real_embeddings_persist_and_survive_model_switch(tmp_path, migrated, mo
     from hostquery.store import dataset_from_csv
 
     csv = "src,dst,bytes,packets,proto,dst_port\na,b,800,10,tcp,443\na,c,200,2,udp,53\nb,c,900,5,tcp,80\n"
-    payload = {"csv": csv, "name": "Observed traffic"}
+    payload = {"csv": csv, "name": "Observed traffic", "notes": {"a": "Investigate contact"},
+               "settings": {"groupCount": 2}, "baseline": csv,
+               "annotations": {"a": {"label": "Analyst label", "status": "review", "tags": ["check"], "watch": True}}}
     expected = dataset_from_csv(csv)
     accounts = DatabaseAccounts(migrated)
     for name in ("one", "two"):
@@ -160,3 +167,67 @@ def test_real_embeddings_persist_and_survive_model_switch(tmp_path, migrated, mo
         assert switched["provenance"]["model_version"] == "traffic-volume-v1"
         assert switched["stats"]["dimensions"] < result["stats"]["dimensions"]
         assert client.get(workspace).json()["inference"]["provenance"]["model_version"] == "traffic-profile-v1"
+        from sqlalchemy import update
+        from app.operator.resources import jobs
+        with migrated.begin() as db:
+            db.execute(update(jobs).where(jobs.c.id == result["jobId"]).values(result_sha256="0" * 64))
+        recovered = client.get(workspace)
+        assert recovered.status_code == 200
+        source = recovered.json()
+        assert source["inference"] is None and "inferenceId" not in source
+        assert source["inferenceWarning"]
+        for field in ("csv", "notes", "settings", "baseline"):
+            assert source[field] == payload[field]
+        source["notes"]["a"] = "Updated after recovery"
+        assert client.put(workspace, json=source, headers=headers).status_code == 200
+        assert "inferenceId" not in client.get(workspace).json()
+        assert client.put(workspace, json={**source, "inferenceId": result["jobId"]}, headers=headers).status_code == 400
+        with TestClient(model_app) as model:
+            recalculated = client.post(route, json={"csv": source["csv"]}, headers=headers)
+        assert recalculated.status_code == 200
+        source["inferenceId"] = recalculated.json()["jobId"]
+        updated = client.put(workspace, json=source, headers=headers)
+        assert updated.status_code == 200 and updated.json()["id"] == stored.json()["id"]
+        final = client.get(workspace).json()
+        assert final["inference"]["dataset"] == recalculated.json()["dataset"]
+        assert final["notes"] == source["notes"]
+        for field in ("csv", "annotations", "settings", "baseline"):
+            assert final[field] == source[field]
+        assert "inferenceWarning" not in final
+        assert len(client.get("/api/workspaces").json()) == 1
+
+
+def test_embedding_integrity_detects_modified_coordinates_and_norms(migrated):
+    from sqlalchemy import select, update
+    from app.operator.resources import jobs, start_job, finish_job, embedding_result
+    from deploy.inference.adapter import ADAPTER_API, csv_digest
+    from hostquery.schema import envelope
+    from hostquery.store import dataset_from_csv
+
+    accounts = DatabaseAccounts(migrated)
+    accounts.add("integrity", PASSWORD)
+    with migrated.connect() as db:
+        owner = db.execute(select(users.c.id).where(users.c.name == "integrity")).scalar_one()
+    csv = "src,dst,bytes\na,b,30\nb,c,50\n"
+    data = dataset_from_csv(csv).to_json()
+    provenance = {"method": "traffic_profile", "model_version": "traffic-profile-v1",
+                  "input_sha256": csv_digest(csv), "adapter_api": ADAPTER_API,
+                  "source": "csv", "synthetic": False, "dimensions": data["stats"]["dimensions"],
+                  "hosts": len(data["dataset"]), "artifact_manifest_sha256": None}
+    items = [{key: row[key] for key in ("id", "v", "norm")} for row in data["dataset"]]
+    result = envelope("dataset", provenance=provenance, dataset=items, kind="vectors",
+                      stats={"hosts": len(items), "dimensions": provenance["dimensions"]},
+                      query={"method": "traffic_profile"})
+    job = start_job(migrated, owner)
+    finish_job(migrated, job, "succeeded", result)
+    assert embedding_result(migrated, owner, job) == result
+    assert embedding_result(migrated, "another-owner", job) is None
+    result["dataset"][0]["v"][0] += 1
+    with pytest.raises(ValueError):
+        finish_job(migrated, job, "succeeded", result)
+    # Even a coordinated edit to both vector and norm must fail the persisted hash.
+    import math
+    result["dataset"][0]["norm"] = math.hypot(*result["dataset"][0]["v"])
+    with migrated.begin() as db:
+        db.execute(update(jobs).where(jobs.c.id == job).values(result=result))
+    assert embedding_result(migrated, owner, job) is None
