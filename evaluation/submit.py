@@ -12,7 +12,7 @@
 
 Папка отправки:
     embeddings.csv        эмбеддинг train-окна: host_id, emb_0, emb_1, ...   (обязательно)
-    test.csv              эмбеддинг test-окна тех же хостов — для «узнаваемости во времени» (по желанию)
+    test.csv              эмбеддинг test-окна тех же хостов — для «узнаваемости» и переходов (по желанию)
     SHARED_COORDINATES    пустой файл, если оба файла в одной системе координат (по желанию)
     AUTHOR                логин на GitHub того, кто прислал метод (по желанию; колонка submitted by)
     README.md             карточка метода по scoreboard/CARD_TEMPLATE.md (обязательно; на неё ссылка из таблицы)
@@ -141,8 +141,10 @@ def _score_window(sub: Path, w: str) -> dict:
     # классификатор связей учится на кандидатах validation — нужен эмбеддинг и для их хостов
     val_hosts = set(pd.read_csv(ref_val / "eval_hosts.csv", dtype=str)["host_id"]) if (ref_val / "eval_hosts.csv").exists() else set()
     covers_val = val_hosts <= set(pd.read_csv(emb_file, dtype={"host_id": str}, usecols=["host_id"])["host_id"])
-    r = run(emb_file, ref_test, method, n_boot=N_BOOT, seed=SEED, fit_reference_dir=ref_val if covers_val else None)
     test_file = sub / window_file(w)
+    r = run(emb_file, ref_test, method, n_boot=N_BOOT, seed=SEED,
+            fit_reference_dir=ref_val if covers_val else None,
+            later_embeddings=test_file if test_file.exists() else None)
     if test_file.exists():
         add_identity(r, emb_file, test_file, ref_test, shared=(sub / "SHARED_COORDINATES").exists())
     else:
@@ -299,9 +301,14 @@ Score на каждом test-окне отдельно. Хороший мето�
 | Tikhon LP, MRR* | собеседники компьютера в будущем — это компьютеры с близкими векторами (идея 1) |
 | Tikhon transfer, MRR* | компьютер будет общаться с теми, с кем раньше общались 10 самых похожих на него (идея 3) |
 | Tikhon soft transfer, MRR* | то же, но угадываются компьютеры, похожие на собеседников похожих (идея 3, мягкий вариант) |
+| Cluster transitions** | доля хостов, сменивших сопоставленный кластер между train и test (информационная колонка #21) |
 
 \\* Метрики Тихона (#40, PR #65, [`evaluation/tikhon.py`](../evaluation/tikhon.py)): показаны для сравнения, в score не входят.
 Chance level для них — случайный порядок кандидатов.{tikhon_base}
+
+\\*\\* Переходы кластеров (#21, [`evaluation/temporal_anomaly.py`](../evaluation/temporal_anomaly.py)): нужен эмбеддинг
+второго окна (`test.csv`). В score не входят: смена кластера может быть легитимной сменой поведения,
+а не ошибкой метода. Параметры HDBSCAN фиксированы и на test-днях не подбираются.
 
 Жирным — лучшее в колонке. {ci_text}
 dim — длина вектора. Chance level — значение при случайном угадывании.

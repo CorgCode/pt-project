@@ -42,6 +42,8 @@ def test_builtin_methods_land_in_the_table_with_a_leader(board):
     assert "*[`random`](" in md                                    # ориентир, а не участник
     r = json.loads((board / "results" / "behavioral.json").read_text())
     assert "identity_top1" in r["metrics"] and any(s["metric"] == "identity_top1" for s in r["summary"])
+    assert "clustering_transition_rate" in r["metrics"] and any(
+        s["metric"] == "clustering_transition_rate" for s in r["summary"])
     assert set(pd.read_csv(board / "scoreboard.csv").method) == {"random", "behavioral", "graph_spectral"}
 
 

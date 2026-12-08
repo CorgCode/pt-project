@@ -156,6 +156,43 @@ def test_changes_text_shows_counts(tmp_path, capsys):
     assert code == 0 and "общих:" in out and "контакты" in out
 
 
+def test_clusters_json_and_text(capsys, demo_path):
+    result = run_json(capsys, "clusters", "--bundle", str(demo_path),
+                      "--min-cluster-size", "5", "--min-samples", "5")
+    assert result["query"]["kind"] == "clusters"
+    assert result["n_hosts"] == 300 and len(result["labels"]) == 300
+    assert sum(result["sizes"]) + result["n_noise"] == 300
+    assert result["random_baseline"]["n_draws"] >= 1
+    assert len(result["provenance"]["embeddings_sha256"]) == 64
+
+    code = main(["clusters", "--bundle", str(demo_path)])
+    out = capsys.readouterr().out
+    assert code == 0 and "HDBSCAN" in out and "Кластер 0" in out
+
+
+def test_transitions_json_between_two_bundles(capsys, demo_path):
+    result = run_json(capsys, "transitions", "--before", str(demo_path),
+                      "--after", str(demo_path), "--min-cluster-size", "5")
+    assert result["query"]["kind"] == "transitions"
+    assert result["status"] == "ok" and result["n_common_hosts"] == 300
+    assert result["n_anomalous_transitions"] == 0
+    assert all(item["transition_type"] in {"stable", "noise_noise"}
+               for item in result["items"])
+    compare_info = result["provenance"]["compare"]
+    assert compare_info["before"] == str(demo_path) and compare_info["after"] == str(demo_path)
+    assert len(compare_info["after_sha256"]) == 64
+
+    code = main(["transitions", "--before", str(demo_path), "--after", str(demo_path)])
+    out = capsys.readouterr().out
+    assert code == 0 and "аномальных переходов нет" in out
+
+
+def test_clusters_reject_impossible_params(capsys, demo_path):
+    code = main(["clusters", "--bundle", str(demo_path), "--min-cluster-size", "1000"])
+    streams = capsys.readouterr()
+    assert code == 2 and "min_cluster_size" in streams.err
+
+
 def test_cli_rejects_ambiguous_sources(capsys, demo_path, tmp_path):
     path = write(tmp_path, "vectors.csv", VECTORS)
     code = main(["similar", "--bundle", str(demo_path), "--embeddings", str(path), "--host", "a"])
@@ -174,5 +211,5 @@ def test_parser_lists_all_commands():
                       if action.__class__.__name__ == "_SubParsersAction")
     assert set(subparsers.choices) == {
         "hosts", "similar", "consensus", "groups", "group",
-        "pair", "changes", "outliers", "serve",
+        "pair", "changes", "clusters", "transitions", "outliers", "serve",
     }
