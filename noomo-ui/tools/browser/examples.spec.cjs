@@ -20,7 +20,7 @@ test('all real examples switch both schemes and modes with the same site cluster
       await expect(root.locator('.pair-protocols h3')).toContainText(scheme==='service'?'сервисам':'протоколам');
       for(const mode of ['pair_distance', 'nearest_margin']) {
         await root.getByLabel('Величина для SHAP-объяснения').selectOption(mode);
-        await expect(root.getByRole('img')).toHaveAttribute('aria-label', /SHAP: фон/);
+        await expect(root.getByRole('figure')).toHaveAttribute('aria-label', /SHAP: вклады от нуля/);
       }
       const download = page.waitForEvent('download');
       await root.locator('.pair-save').click();

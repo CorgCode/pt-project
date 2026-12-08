@@ -43,7 +43,7 @@
   </div>
   <p class="lab-small pair-status" role="status" aria-live="polite">Откройте сохранённый расчёт настоящей multiday_codebook или загрузите свой NetFlow.</p>
   <div class="pair-result" hidden>
-    <h3 class="pair-title"></h3><div class="pair-facts"></div><p class="pair-groups-summary lab-small"></p>
+    <h3 class="pair-title"></h3><p class="pair-takeaway" aria-live="polite"></p><div class="pair-facts"></div>
     <div class="pair-explanation-layout">
       <section class="pair-waterfall">
         <label class="pair-measure">Что объяснить
@@ -52,21 +52,20 @@
             <option value="pair_distance">Расстояние между устройствами</option>
           </select>
         </label>
-        <div class="pair-waterfall-scroll" tabindex="0" role="region" aria-label="График SHAP; на узком экране можно прокручивать по горизонтали"></div>
+        <div class="pair-waterfall-scroll" role="region" aria-label="Вклады групп трафика от нуля"></div>
         <p class="pair-caption lab-small"></p>
       </section>
       <section class="pair-protocols">
-        <h3>Исходящий трафик по протоколам</h3>
-        <p class="lab-small">Наблюдаемые значения для сравнения с SHAP. Высота этих столбиков сама по себе не объясняет решение модели.</p>
-        <div class="pair-protocol-legend"><span class="pair-host-a"></span><span class="pair-host-b"></span></div>
-        <select aria-label="Показатель исходящего трафика">
-          <option value="flows">Количество потоков</option><option value="sent_bytes">Отправленные байты</option><option value="packets">Пакеты в обмене</option>
-        </select>
+        <h3>Трафик по сервисам</h3>
+        <div class="pair-traffic-controls">
+          <label>Направление<select class="pair-direction" aria-label="Направление трафика"><option value="all">Оба направления</option><option value="outgoing">↑ Исходящий</option><option value="incoming">↓ Входящий</option></select></label>
+          <label>Показатель<select class="pair-traffic-measure" aria-label="Показатель трафика"><option value="flows">Записи</option><option value="sent_bytes">Отправленные байты</option><option value="packets">Пакеты в обмене</option></select></label>
+        </div>
+        <div class="pair-protocol-legend"></div>
         <div class="pair-protocol-rows"></div>
-        <p class="lab-small">При замене группы меняются записи целиком, включая порты и собеседников. По этому расчёту нельзя выделить независимый вклад конкретного порта или байтов.</p>
       </section>
     </div>
-    <details class="pair-method"><summary>Состав групп, фон и все вклады</summary><div class="pair-method-content"></div></details>
+    <details class="pair-method"><summary>Метод, фон и все вклады</summary><div class="pair-method-content"></div></details>
     <button type="button" class="text-action pair-save">Сохранить объяснение JSON ↓</button>
   </div>
 </section><div class="comparison-grid"><figure class="chart-panel"><h3>Сетевые характеристики пары</h3><div class="features-chart"><canvas id="lab-features-chart" role="img" aria-label="Сравнение признаков двух выбранных устройств"></canvas></div><figcaption id="feature-caption"></figcaption></figure></div><div class="pair-readout"><div><span>Сходство выбранной пары</span><strong id="pair-score-value">—</strong></div><div class="similarity-scale"><div class="scale-track"><i id="pair-score-marker"></i></div><div class="scale-labels"><span>−1</span><span>0</span><span>1</span></div></div></div><div class="pair-context"><h3>Что оператор может проверить в записях</h3><p id="soc-pair-context"></p><ul id="pair-traffic" aria-label="Объёмы и общие сервисы по направлениям" hidden></ul><div id="shared-contact-buttons" class="shared-contact-buttons"></div></div></section>

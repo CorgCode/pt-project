@@ -29,11 +29,11 @@ for (const width of [375, 1440]) test(`selectors stay compact and keep the readi
   }
   await change('#model-example', '2', ()=>expect(root.locator('.pair-title')).toHaveText('ActiveDirectory → Comp275646'));
   await expect(root.locator('.pair-save')).toBeEnabled();
-  await change('.pair-grouping select', 'protocol', ()=>expect(root.locator('.pair-protocols h3')).toHaveText('Исходящий трафик по протоколам'));
-  await change('.pair-grouping select', 'service', ()=>expect(root.locator('.pair-protocols h3')).toHaveText('Исходящий трафик по сервисам'));
-  await change('.pair-measure select', 'pair_distance', ()=>expect(root.locator('.pair-caption')).toContainText('Расстояние ='));
-  await change('.pair-measure select', 'nearest_margin', ()=>expect(root.locator('.pair-caption')).toContainText('Объясняется cos('));
-  await change('.pair-protocols select', 'sent_bytes', ()=>expect(root.locator('.pair-protocols select')).toHaveValue('sent_bytes'));
+  await change('.pair-grouping select', 'protocol', ()=>expect(root.locator('.pair-protocols h3')).toHaveText('Трафик по протоколам'));
+  await change('.pair-grouping select', 'service', ()=>expect(root.locator('.pair-protocols h3')).toHaveText('Трафик по сервисам'));
+  await change('.pair-measure select', 'pair_distance', ()=>expect(root.locator('.pair-takeaway')).toContainText('Расстояние '));
+  await change('.pair-measure select', 'nearest_margin', ()=>expect(root.locator('.pair-takeaway')).toContainText('ближе к'));
+  await change('.pair-traffic-measure', 'sent_bytes', ()=>expect(root.locator('.pair-traffic-measure')).toHaveValue('sent_bytes'));
   await change('#compare-host', 'Comp576031', ()=>expect(root.locator('.pair-result')).toBeHidden());
   await change('#lab-host', 'VPN', ()=>expect(page.locator('#selected-name')).toHaveText('VPN'));
   for(const [host, action] of [['Comp121569', 'Исследовать ↗'], ['Comp847702', 'Сравнить']]) {

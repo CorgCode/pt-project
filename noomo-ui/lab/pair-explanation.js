@@ -3,24 +3,17 @@
   "use strict";
   const root = document.getElementById("model-attribution");
   if (!root) return;
-  const ns = "http://www.w3.org/2000/svg";
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
     if (cls) node.className = cls;
     return node;
   };
-  const svg = (tag, attrs, text) => {
-    const node = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attrs || {}))
-      node.setAttribute(key, String(value));
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
   const number = (x, digits = 4) =>
     new Intl.NumberFormat("ru", { maximumFractionDigits: digits }).format(x);
   const signed = (x) =>
     Math.abs(x) < 1e-10 ? "0" : (x >= 0 ? "+" : "−") + number(Math.abs(x));
+  const records = count => `${number(count,1)} ${{one:'запись',few:'записи',many:'записей',other:'записи'}[new Intl.PluralRules('ru').select(count)]}`;
   let report = null,
     csv = null,
     pair = null,
@@ -36,10 +29,10 @@
   const facts = find(".pair-facts"), select = find(".pair-measure select");
   const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
-  const measure = find(".pair-protocols select");
+  const measure = find(".pair-traffic-measure");
   const grouping = find(".pair-grouping select");
   const caseChoice = find("#model-example");
-  let catalogue, exampleLoad = 0;
+  let catalogue, observations, exampleLoad = 0;
   async function examples() {
     if (!catalogue) {
       const data = await api("/model/assets/examples/index.json");
@@ -62,6 +55,7 @@
     message("Группировка изменена. Запросите новый SHAP выбранной пары.");
   });
   measure.addEventListener("change", () => { protocolMeasure = measure.value; protocols(); });
+  find(".pair-direction").addEventListener("change", protocols);
   function message(text, error = false) {
     status.textContent = text;
     status.dataset.error = String(error);
@@ -81,90 +75,129 @@
       contributions: cosine.contributions.map(row => ({ ...row, value: -row.value })),
     };
   }
-  function effect(value) {
-    return mode === "pair_distance" ? (value < 0 ? "сближает" : "разводит")
-      : (value > 0 ? "за этого соседа" : "за альтернативу");
+  function groupLabel(row) {
+    return row.label.replace(/^Исх\.\s*·?\s*/, '↑ Исходящий · ')
+      .replace(/^Вх\.\s*·?\s*/, '↓ Входящий · ')
+      .replace(/^Исходящий /, '↑ Исходящий ').replace(/^Входящий /, '↓ Входящий ');
   }
-  function waterfall(output) {
-    const groups = output.contributions.filter(row => Math.abs(row.value) > 1e-10)
-      .sort((a, b) => Math.abs(a.value) - Math.abs(b.value));
-    let cursor = output.base_value;
-    const segments = groups.map(row => {
-      const start = cursor;
-      cursor += row.value;
-      return { ...row, start, end: cursor };
-    }).reverse();
-    const points = [output.base_value, output.value, ...segments.flatMap(row => [row.start, row.end])];
-    const low = Math.min(...points), high = Math.max(...points), padding = (high - low || .01) * .15;
-    const x = value => 310 + (value - low + padding) / (high - low + 2 * padding) * 660;
-    const height = 128 + Math.max(1, segments.length) * 59;
-    const chart = svg("svg", { viewBox: `0 0 1060 ${height}`, role: "img",
-      "aria-label": `SHAP: фон ${number(output.base_value)}, результат ${number(output.value)}` });
-    const text = (value, x, y, cls = "pair-axis", anchor = "start") =>
-      svg("text", { x, y, class: cls, "text-anchor": anchor }, value);
-    const vertical = (value, top, bottom, cls) =>
-      svg("line", { x1: x(value), x2: x(value), y1: top, y2: bottom, class: cls });
-    chart.append(svg("title", {}, "Вклады групп трафика в результат настоящей модели"),
-      svg("desc", {}, segments.map(row => `${row.label}: ${signed(row.value)} — ${effect(row.value)}`).join("; ")));
-    for (let i = 0; i < 5; i++) {
-      const value = low - padding + (high - low + 2 * padding) * i / 4;
-      chart.append(vertical(value, 30, height - 50, "pair-grid"),
-        text(number(value, 3), x(value), height - 20, "pair-axis", "middle"));
+  function effect(value) {
+    return mode === 'pair_distance' ? `${value < 0 ? 'сближает' : 'разводит'} ${report.a} и ${report.b}`
+      : `в пользу ${value > 0 ? report.b : report.runner}`;
+  }
+  function conclusion(output) {
+    const largest = sign => output.contributions.filter(row => row.value * sign > 1e-10)
+      .sort((a,b) => Math.abs(b.value) - Math.abs(a.value))[0];
+    const positive = largest(1), negative = largest(-1);
+    const name = row => `«${groupLabel(row).replace(/^[↑↓] /, '')}»`;
+    if (mode === 'pair_distance') {
+      const parts = [];
+      if (negative) parts.push(`${name(negative)} сильнее всего сближает пару`);
+      if (positive) parts.push(`${name(positive)} сильнее всего разводит её`);
+      return `Расстояние ${report.a} — ${report.b}: ${number(output.value)}; ${parts.join(', а ') || 'ненулевых вкладов нет'}.`;
     }
-    chart.append(text("Группа сетевых характеристик", 14, 22),
-      text(mode === "pair_distance" ? "Вклад в расстояние" : "Вклад в преимущество перед другим соседом",
-        970, 22, "pair-axis", "end"));
-    segments.forEach((row, index) => {
-      const y = 46 + index * 59, left = Math.min(x(row.start), x(row.end));
-      const right = Math.max(x(row.start), x(row.end)), width = Math.max(right - left, 1);
-      const direction = row.value >= 0 ? 1 : -1;
-      const tip = direction > 0 ? right : left, tail = direction > 0 ? left : right;
-      const shoulder = tip - direction * Math.min(11, width / 2);
-      chart.append(text(row.label, 285, y + 13, "pair-feature", "end"),
-        text(effect(row.value),
-          285, y + 38, "pair-axis", "end"),
-        svg("polygon", { points: `${tail},${y} ${shoulder},${y} ${tip},${y + 19} ${shoulder},${y + 38} ${tail},${y + 38}`,
-          class: direction > 0 ? "pair-positive" : "pair-negative" }),
-        text(signed(row.value), width > 108 ? (left + right) / 2 : right + 9, y + 24,
-          width > 108 ? "pair-value-inside" : "pair-value", width > 108 ? "middle" : "start"),
-        vertical(row.start, y + 38, y + 59, "pair-connector"));
-    });
-    chart.append(vertical(output.base_value, height - 85, height - 35, "pair-connector"),
-      text(`Фон: ${number(output.base_value)}`, 14, height - 45, "pair-baseline"),
-      text(`Результат: ${number(output.value)}`, 970, height - 45, "pair-baseline", "end"));
-    if (!segments.length) chart.append(text("Вкладов, отличных от нуля, нет", 620, 70, "pair-feature", "middle"));
+    const margin = output.value;
+    const lead = Math.abs(margin) < 1e-7
+      ? `${report.a} практически одинаково близок к ${report.b} и ${report.runner}`
+      : `${report.a} ближе к ${margin > 0 ? report.b : report.runner}, чем к ${margin > 0 ? report.runner : report.b}`;
+    const parts = [];
+    if (positive) parts.push(`${name(positive)} сильнее всего поддерживает ${report.b}`);
+    if (negative) parts.push(`${name(negative)} — ${report.runner}`);
+    return `${lead}: ${parts.join(', а ') || 'ненулевых вкладов нет'}.`;
+  }
+  function contributions(output) {
+    const groups = output.contributions.filter(row => Math.abs(row.value) > 1e-10)
+      .sort((a,b) => Math.abs(b.value) - Math.abs(a.value));
+    const maximum = Math.max(0, ...groups.map(row => Math.abs(row.value)));
+    const step = 10 ** Math.floor(Math.log10(maximum || 1));
+    const limit = Math.ceil((maximum || 1) / step) * step;
+    const chart = el('div', undefined, 'pair-contribution-chart');
+    chart.setAttribute('role','figure');
+    chart.setAttribute('aria-label', `SHAP: вклады от нуля; результат ${number(output.value)}. ` +
+      groups.map(row => `${groupLabel(row)}: ${signed(row.value)}, ${effect(row.value)}`).join('; '));
+    const legend = el('div', undefined, 'pair-contribution-legend');
+    for (const [text, preferred] of (mode === 'nearest_margin'
+      ? [[`← В пользу ${report.runner}`, false], [`В пользу ${report.b} →`, true]]
+      : [[`← Сближает ${report.a} и ${report.b}`, true], [`Разводит ${report.a} и ${report.b} →`, false]])) {
+      legend.append(el('span', text, preferred ? 'pair-preferred-label' : 'pair-alternative-label'));
+    }
+    chart.append(legend);
+    for (const group of groups) {
+      const row = el('div', undefined, 'pair-effect-row');
+      row.dataset.key = group.key;
+      const heading = el('div', undefined, 'pair-effect-heading');
+      const label = el('span', groupLabel(group));
+      heading.append(label, el('strong', signed(group.value)));
+      const count = report.traffic.a[group.key].flows;
+      if (count <= 3 && Math.abs(group.value) >= maximum * .1) {
+        const toggle = el('button', 'ⓘ', 'pair-support-toggle');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-label', `${count ? 'Мало записей' : 'Нет записей устройства'}: ${groupLabel(group)}`);
+        toggle.setAttribute('aria-expanded','false');
+        const note = el('p', `У ${report.a} ${records(count)}, у ${report.b} ${records(report.traffic.b[group.key].flows)}; в фоне в среднем ${records(report.traffic.reference[group.key].flows)}. ${count ? 'Малое число записей может дать большой вклад. Устойчивость на других окнах и фонах не проверялась.' : 'Вклад возникает при замене фоновых групп: он не означает, что у устройства наблюдался этот трафик.'}`, 'pair-support-note');
+        note.id = `pair-support-${group.key}`;
+        note.hidden = true;
+        toggle.setAttribute('aria-controls',note.id);
+        toggle.addEventListener('click', () => {
+          note.hidden = !note.hidden;
+          toggle.setAttribute('aria-expanded',String(!note.hidden));
+        });
+        label.append(' ',toggle);
+        row.append(heading,note);
+      } else row.append(heading);
+      const track = el('div', undefined, 'pair-effect-track');
+      track.setAttribute('aria-hidden','true');
+      const preferred = mode === 'nearest_margin' ? group.value > 0 : group.value < 0;
+      const bar = el('i', undefined, preferred ? 'pair-preferred' : 'pair-alternative');
+      const width = Math.abs(group.value) / limit * 50;
+      bar.style.width = `${width}%`;
+      bar.style.left = `${group.value >= 0 ? 50 : 50 - width}%`;
+      track.append(bar);
+      row.append(track);
+      chart.append(row);
+    }
+    const axis = el('div', undefined, 'pair-contribution-axis');
+    axis.setAttribute('aria-hidden','true');
+    for (const multiple of [-1,-.5,0,.5,1]) axis.append(el('span', signed(limit * multiple)));
+    chart.append(axis);
+    if (!groups.length) chart.append(el('p','Ненулевых вкладов нет.'));
     plot.replaceChildren(chart);
+    find('.pair-takeaway').textContent = conclusion(output);
   }
   function protocols() {
-    find(".pair-protocol-legend .pair-host-a").textContent = report.a;
-    find(".pair-protocol-legend .pair-host-b").textContent = report.b;
-    const rows = find(".pair-protocol-rows");
+    if (!report) return;
+    const runner = report.traffic.runner || (observations?.input_sha256 === report.input_sha256
+      ? observations.groupings[report.grouping || 'protocol']?.[report.runner] : null);
+    const sides = [{id:report.a, rows:report.traffic.a, cls:'a'}, {id:report.b, rows:report.traffic.b, cls:'b'},
+      ...(runner ? [{id:report.runner, rows:runner, cls:'runner'}] : [])];
+    const legend = find('.pair-protocol-legend');
+    legend.replaceChildren(...sides.map(side => el('span',side.id,'pair-host-'+side.cls)));
+    const direction = find('.pair-direction').value;
+    const keys = Array.from({length:8},(_,i) => i).filter(i => direction === 'all' || (i < 4) === (direction === 'outgoing'));
+    const shown = keys.filter(i => sides.some(side => side.rows[i].flows > 0) ||
+      report.outputs.nearest_margin.contributions[i].value !== 0);
+    const max = Math.max(1, ...sides.flatMap(side => shown.map(i => side.rows[i][protocolMeasure])));
+    const rows = find('.pair-protocol-rows');
     rows.replaceChildren();
-    const max = Math.max(
-      1,
-      ...report.traffic.a.slice(0, 4).map((row) => row[protocolMeasure]),
-      ...report.traffic.b.slice(0, 4).map((row) => row[protocolMeasure]),
-    );
-    for (let i = 0; i < 4; i++) {
-      if (!report.traffic.a[i].flows && !report.traffic.b[i].flows) continue;
-      const a = report.traffic.a[i],
-        b = report.traffic.b[i],
-        row = el("div", undefined, "pair-protocol-row");
-      row.append(el("strong", a.service || (a.protocol === "OTHER" ? "Другие" : a.protocol)));
-      for (const [item, cls] of [
-        [a, "a"],
-        [b, "b"],
-      ]) {
-        const line = el("div", undefined, "pair-protocol-line"),
-          track = el("span", undefined, "pair-track"),
-          bar = el("i", undefined, "pair-host-" + cls);
-        bar.style.width = (100 * item[protocolMeasure]) / max + "%";
+    for (const i of shown) {
+      const row = el('div', undefined, 'pair-protocol-row');
+      row.dataset.key = i;
+      row.append(el('strong',groupLabel(report.traffic.a[i])));
+      const values = el('div', undefined, 'pair-traffic-values');
+      for (const side of sides) {
+        const item = side.rows[i];
+        const cell = el('div', undefined, 'pair-protocol-line');
+        cell.setAttribute('aria-label',`${side.id}: ${number(item[protocolMeasure],0)}`);
+        const track = el('span', undefined, 'pair-track'), bar = el('i', undefined, 'pair-host-'+side.cls);
+        bar.style.width = `${100 * item[protocolMeasure] / max}%`;
         track.append(bar);
-        line.append(track, el("span", number(item[protocolMeasure], 0)));
-        row.append(line);
+        cell.append(el('span',number(item[protocolMeasure],0)),track);
+        values.append(cell);
       }
+      row.append(values);
       rows.append(row);
     }
+    if (!shown.length) rows.append(el('p','В этом направлении нет записей.'));
+    if (!runner) rows.append(el('p',`Для ${report.runner} сводка трафика отсутствует.`, 'pair-observation-missing'));
   }
 
   function verifyDistance(data) {
@@ -213,26 +246,29 @@
     report = data;
     body.hidden = false;
     title.textContent = `${data.a} → ${data.b}`;
+    select.querySelector('option[value="nearest_margin"]').textContent = `${data.b} вместо ${data.runner}`;
 
     grouping.value = data.grouping || "protocol";
     grouping.disabled = !csv && !savedExample;
-    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Исходящий трафик по сервисам" : "Исходящий трафик по протоколам";
+    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Трафик по сервисам" : "Трафик по протоколам";
     const groups = occupiedGroups(data);
-    find(".pair-groups-summary").textContent = `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Исх. — записи от устройства, вх. — записи к нему. Каждая запись относится к одной группе.`;
+
     const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
       margin = data.outputs.nearest_margin.value;
     facts.replaceChildren(
       fact("Расстояние пары", number(distance(data).value)),
-      fact("Место соседа", `${data.rank} из ${data.population.length - 1}`),
       fact("Отрыв от " + data.runner, signed(margin)),
     );
-    waterfall(output);
+    contributions(output);
     protocols();
-    caption.textContent =
-      mode === "pair_distance"
-        ? `Расстояние = 1 − косинусное сходство: меньше — ближе. Отрицательный вклад сближает пару, положительный разводит. Фон ${number(output.base_value)} + сумма вкладов = ${number(output.value)}.`
-        : `Объясняется cos(${data.a}, ${data.b}) − cos(${data.a}, ${data.runner}). ${Math.abs(margin) < 1e-7 ? "У двух соседей практически одинаковая близость; единственного победителя нет." : margin > 0 ? "Положительный отрыв означает преимущество выбранного соседа." : "Выбранный сосед уступает альтернативе."}`;
+    caption.textContent = "Вклады объясняют решение модели; справа — наблюдаемый трафик.";
     detailContent.replaceChildren(
+      el("p", `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Каждая запись относится к одной группе.`, "pair-groups-summary"),
+      el("p", mode === "nearest_margin"
+        ? `Объясняется cos(${data.a}, ${data.b}) − cos(${data.a}, ${data.runner}). Базовый отрыв ${signed(output.base_value)} — средняя разница при замене трафика ${data.a} фоновыми устройствами. Это не значение сетевого признака.`
+        : `Расстояние = 1 − косинусное сходство. Базовое расстояние ${number(output.base_value)} рассчитано при замене трафика ${data.a} фоновыми устройствами.`),
+      el("p", `Базовое значение ${number(output.base_value)} + сумма вкладов = ${number(output.value)}. Место ${data.b}: ${data.rank} из ${data.population.length-1}.`),
+      el("p", "Справа — суммы исходных записей того же окна для устройства и обоих соседей; они не рассчитаны моделью. При замене группы меняются записи целиком, включая порты и собеседников. Эти столбцы не доказывают независимый или причинный эффект порта или объёма."),
       el(
         "p",
         `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} ${groups.length} непустых групп трафика выбранного устройства заменялись фоновыми с повторным запуском модели. Остальной трафик, список устройств и окно фиксированы.`,
@@ -247,7 +283,7 @@
     const table = el("table"),
       head = el("thead"),
       header = el("tr");
-    for (const text of ["Группа", ...(data.grouping === "service" ? ["Частые порты устройства"] : []), "Записей устройства", "В среднем в фоне", "Вклад в расстояние", "Вклад в выбор соседа"])
+    for (const text of ["Группа", ...(data.grouping === "service" ? ["Частые порты устройства"] : []), "Записей устройства", "В среднем в фоне", `Расстояние ${data.a} — ${data.b}`, `В пользу ${data.b} вместо ${data.runner}`])
       header.append(el("th", text));
     head.append(header);
     const tbody = el("tbody");
@@ -255,7 +291,7 @@
       const i = row.key;
       const tr = el("tr");
       tr.append(
-        el("th", row.label),
+        el("th", groupLabel(row)),
         ...(data.grouping === "service" ? [el("td", (data.traffic.a[i].ports || []).join(", ") || "—")] : []),
         el("td", number(data.traffic.a[i].flows, 0)),
         el("td", number(data.traffic.reference[i].flows, 1)),
@@ -320,6 +356,15 @@
           throw Error("Сохранённые группировки относятся к разным данным. Обновите страницу.");
         data = {...data, ...service.result};
       }
+      if (list.observed_traffic && !observations) {
+        observations = await api(list.observed_traffic.url);
+        if (observations.schema !== "observed-traffic/1" || observations.input_sha256 !== data.input_sha256) {
+          observations = null;
+          throw Error("Сводка трафика относится к другому окну.");
+        }
+      }
+      if (observations && observations.input_sha256 !== data.input_sha256)
+        throw Error("Сводка трафика относится к другому окну.");
       if (request !== generation) return;
       verify(data);
       csv = null;

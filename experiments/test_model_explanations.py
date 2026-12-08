@@ -43,6 +43,8 @@ def test_group_shap_explains_encoder_cosine_and_nearest_margin(prepared):
     expected = float(unit["a"] @ unit["b"])
     assert result["outputs"]["pair_cosine"]["value"] == pytest.approx(expected)
     runner = result["runner"]
+    assert result["traffic"]["runner"] == traffic_summary(untouched, runner)
+    assert result["traffic_origin"]["status"] == "MANUAL"
     assert result["outputs"]["nearest_margin"]["value"] == pytest.approx(expected - unit["a"] @ unit[runner])
     for output in result["outputs"].values():
         assert output["base_value"] + sum(row["value"] for row in output["contributions"]) == pytest.approx(output["value"], abs=1e-10)

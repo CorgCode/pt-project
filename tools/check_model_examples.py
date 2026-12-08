@@ -27,6 +27,21 @@ def main():
     assert len(flows) == 10000 and len(hosts) == 118
     assert {int(float(row["ts"]) // 86400) + 1 for row in flows} == {90}
     assert len(catalogue["examples"]) == 12
+    observed_path = ROOT / "noomo-ui" / catalogue["observed_traffic"]["url"].lstrip("/")
+    observed = json.loads(observed_path.read_text())
+    assert hashlib.sha256(observed_path.read_bytes()).hexdigest() == catalogue["observed_traffic"]["sha256"]
+    assert observed["input_sha256"] == digest and observed["status"] == "MANUAL"
+    assert observed["records"] == 10000 and observed["hosts"] == 118 and observed["days"] == [90]
+    from collections import Counter
+    counts = Counter(host for row in flows for host in {row["src"], row["dst"]})
+    for scheme in ("protocol", "service"):
+        assert set(observed["groupings"][scheme]) == hosts
+        for host, rows in observed["groupings"][scheme].items():
+            assert [row["key"] for row in rows] == list(range(8))
+            assert sum(row["flows"] for row in rows) == counts[host]
+            assert all(row["direction"] == ("outgoing" if row["key"] < 4 else "incoming") for row in rows)
+            assert all(math.isfinite(row[field]) and row[field] >= 0 for row in rows
+                       for field in ("flows", "sent_bytes", "received_bytes", "packets", "peers"))
     for entry in catalogue["examples"]:
         base = checked(ROOT / "noomo-ui" / entry["protocol"].lstrip("/"))
         side = json.loads((ROOT / "noomo-ui" / entry["service"].lstrip("/")).read_text())
@@ -44,6 +59,9 @@ def main():
             assert data["calculation"]["runtime"]["device"] == ["cpu"]
             assert data["example"]["cluster_count"] == 3
             assert data["example"]["clusters"] == entry["clusters"]
+            for role in ("a", "b"):
+                assert observed["groupings"][scheme][data[role]] == data["traffic"][role]
+            assert len(observed["groupings"][scheme][data["runner"]]) == 8
             for output in data["outputs"].values():
                 assert len(output["contributions"]) == 8
                 assert abs(output["base_value"] + sum(row["value"] for row in output["contributions"]) - output["value"]) < 1e-8

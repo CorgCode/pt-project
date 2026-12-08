@@ -58,6 +58,9 @@ def main():
              "days": [90], "flows": 10000, "hosts": 118,
              "note": "Computed by the original checkpoint; both grouping schemes include distance and nearest-neighbor margin."}
     write(gallery / "index.json", index)
+    if (gallery / "day90.csv").exists():
+        from experiments.export_observed_traffic import export
+        export(gallery / "day90.csv", args.assets)
     print(json.dumps({"status": "MANUAL", "operation": "verified packaging of real model results",
                       "examples": len(catalogue), "explanations": 24, "sidecar_scheme": "base_sha256/result"}))
 

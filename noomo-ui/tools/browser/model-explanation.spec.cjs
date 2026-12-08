@@ -17,23 +17,21 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   await expect(page.locator('#lab-status')).toBeHidden();
   await expect(page.locator('#dataset-description, .pair-provenance')).toHaveCount(0);
   await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
-  await expect(root.locator('.pair-protocol-row')).toHaveCount(2);
+  await expect(root.locator('.pair-protocol-row[data-key="6"]')).toBeVisible();
   const downloadGap = await page.locator('#download-sample').evaluate(node =>
     node.getBoundingClientRect().top - document.querySelector('#lab-summary').getBoundingClientRect().bottom);
   expect(downloadGap).toBeGreaterThanOrEqual(24);
-  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,0025/);
+  await expect(root.getByRole('figure')).toHaveAttribute('aria-label', /0,0025/);
   await root.getByLabel('Величина для SHAP-объяснения').selectOption('pair_distance');
-  await expect(root).toContainText('1 из 117');
-  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,5847/);
+  await expect(root.locator('.pair-facts')).not.toContainText('Место соседа');
+  await expect(root.getByRole('figure')).toHaveAttribute('aria-label', /0,5847/);
   await expect(root).toContainText('265');
   await expect(root).toContainText('сближает');
   await expect(root).toContainText('разводит');
   await expect(root).toContainText(/1\s?455/);
-  const axisSize = await root.locator('.pair-axis').first().evaluate(node =>
-    parseFloat(getComputedStyle(node).fontSize) * node.getScreenCTM().a);
-  expect(axisSize).toBeGreaterThanOrEqual(11);
-  await root.getByLabel('Показатель исходящего трафика').selectOption('sent_bytes');
-  await expect(root.getByLabel('Показатель исходящего трафика')).toHaveValue('sent_bytes');
+  expect(await root.locator('.pair-contribution-axis').evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(12);
+  await root.getByLabel('Показатель трафика').selectOption('sent_bytes');
+  await expect(root.getByLabel('Показатель трафика')).toHaveValue('sent_bytes');
   await expect(page.locator('.lab-comparison')).toHaveClass(/model-based/);
   await expect(page.locator('#lab-features-chart')).toBeHidden();
   const state = await page.evaluate(() => ({
@@ -45,7 +43,7 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   expect(state.selected).toBe(real.a);
   expect(state.vector).toEqual(real.embeddings.find(row => row.id === real.a).v);
   await root.getByLabel('Величина для SHAP-объяснения').selectOption('nearest_margin');
-  await expect(root.getByRole('img')).toHaveAttribute('aria-label', /0,0025/);
+  await expect(root.getByRole('figure')).toHaveAttribute('aria-label', /0,0025/);
   await expect(root).toContainText(real.runner);
   const download = page.waitForEvent('download');
   await root.getByRole('button', { name: /Сохранить объяснение JSON/ }).click();
@@ -160,7 +158,7 @@ test('new SHAP requests forward the chosen grouping without relabelling the save
   await expect(root.locator('.pair-result')).toBeVisible();
   await expect(grouping).toHaveValue('service');
   await expect(root.locator('.pair-groups-summary')).toContainText('7 непустых групп');
-  await expect(root.getByRole('heading',{name:'Исходящий трафик по сервисам'})).toBeVisible();
+  await expect(root.getByRole('heading',{name:'Трафик по сервисам'})).toBeVisible();
   await grouping.selectOption('protocol');
   await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
   await grouping.selectOption('service');

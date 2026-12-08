@@ -232,7 +232,9 @@ def explain_pair(adapter, prepared, first, second, *, reference=None, progress=N
                                                     for group, label in enumerate(labels)]}
                            for index, name in enumerate(("pair_cosine", "nearest_margin", "pair_distance"))},
                "traffic": {"a": traffic_summary(game.flows, first, grouping), "b": traffic_summary(game.flows, second, grouping),
-                           "reference": traffic_summary(game.flows, game.reference, grouping)},
+                           "reference": traffic_summary(game.flows, game.reference, grouping),
+                           "runner": traffic_summary(game.flows, game.runner, grouping)},
+               "traffic_origin": {"status": "MANUAL", "method": "observed NetFlow aggregation; no model inference"},
                "note": "Group contributions relative to this reference traffic; not causal effects or independent per-field importances."}
     summaries = [traffic_summary(game.flows, host, grouping) for host in refs]
     payload["traffic"]["reference"] = [
