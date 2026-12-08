@@ -21,7 +21,8 @@
   const k=Math.min(Number($('group-count').value),data.dataset.length);
   $('group-count').value=String(k);
   for(const option of $('group-count').options)option.disabled=Number(option.value)>data.dataset.length;
-  state={...data,groups:math.group(data.dataset,k),label};
+  state={...data,label};
+  updateGroups(k);
   $('dataset-description').textContent=description;
   $('lab-mode').textContent=data.kind==='flows'?'20 простых признаков':'Готовые числовые профили';
   options($('lab-host'),state.dataset,state.dataset[0].id);
@@ -87,12 +88,31 @@
   opt.plugins.tooltip.callbacks={label:c=>c.raw.toFixed(3)};
   chart('neighbors','lab-neighbors-chart','bar',{labels:state.near.map(n=>n.host.id),datasets:[{data:state.near.map(n=>n.score),backgroundColor:state.near.map((_,i)=>i===0?colors.accent:colors.base),barThickness:15,borderRadius:2}]},opt);
  }
+ function updateGroups(count) {
+  state.groups=math.group(state.dataset,count);
+  state.groupProfiles=math.groupProfiles(state,state.groups);
+  $('group-summary').replaceChildren(...state.groupProfiles.map(({label,size,members})=>{
+   const button=element('button',`Группа ${label+1} · ${size}`);
+   button.type='button';
+   button.dataset.cluster=label;
+   button.setAttribute('aria-label',`Группа ${label+1}: ${size} устройств. Выбрать устройство около центра группы`);
+   button.addEventListener('click',()=>select(members[0].id));
+   return button;
+  }));
+ }
  function drawGroups(){
   const current=state.groups[state.dataset.indexOf(state.selected)];
-  $('group-summary').replaceChildren(...[...new Set(state.groups)].sort((a,b)=>a-b).map(group=>{
-   const ids=state.dataset.filter((_,i)=>state.groups[i]===group);
-   const b=element('button',`Группа ${group+1} · ${ids.length}`);b.type='button';b.setAttribute('aria-pressed',String(group===current));b.setAttribute('aria-label',`Группа ${group+1}: ${ids.length} устройств. Выбрать первое устройство`);b.addEventListener('click',()=>select(ids[0].id));return b;
-  }));
+  for(const button of $('group-summary').children){
+   button.setAttribute('aria-pressed',String(Number(button.dataset.cluster)===current));
+  }
+  const profile=state.groupProfiles.find(group=>group.label===current);
+  const parts=[profile.cohesion===null?'В группе одно устройство.'
+   :`Среднее сходство профилей: ${profile.cohesion.toFixed(3)}.`];
+  if(profile.services.length){
+   const {protocol,port,hosts}=profile.services[0];
+   parts.push(`Чаще всего наблюдался порт назначения ${[protocol,port].filter(Boolean).join(' / ')} у ${hosts} из ${profile.size}.`);
+  }
+  $('group-evidence').textContent=parts.join(' ');
  }
  function drawComparison(){
   const a=state.selected,b=state.dataset.find(h=>h.id===comparator);if(!b)return;
@@ -113,9 +133,12 @@
   const close=(flow?values.slice(0,8):values).filter(v=>Math.max(Math.abs(v.a),Math.abs(v.b))>1e-8).sort((x,y)=>Math.abs(x.a-x.b)-Math.abs(y.a-y.b)).slice(0,4);
   $('shared-features').replaceChildren(...close.map(v=>{const d=element('div');d.append(element('span',name(v.i)),element('span',`${v.a.toFixed(2)} / ${v.b.toFixed(2)}`));return d;}));
   state.comparator=b;state.pairScore=score;
+  const rows=math.trafficComparisonRows(a,b),traffic=$('pair-traffic');
+  traffic.replaceChildren(...rows.map(row=>element('li',row)));
+  traffic.hidden=!rows.length;
   const contacts=id=>new Set((state.connections||[]).filter(l=>l.src===id||l.dst===id).map(l=>l.src===id?l.dst:l.src).filter(other=>other!==id));
   const ac=contacts(a.id),bc=contacts(b.id),shared=[...ac].filter(id=>bc.has(id));
-  $('soc-pair-context').textContent=!flow?'Здесь загружены готовые числовые профили, а не журнал соединений. Можно сравнить близость профилей, но без сетевых записей нельзя показать общих собеседников.':shared.length?`Общих собеседников в этом файле: ${shared.length}. Оба устройства обменивались с ними данными. Это проверяемый контекст для оператора; само по себе такое совпадение не объясняет всю числовую близость.`:'Общих собеседников в этом файле нет. Устройства всё равно могут быть похожи по объёмам, направлениям и сервисам. Сравните показатели выше — одинаковые контакты не обязательны для близких профилей.';
+  $('soc-pair-context').textContent=!flow?'Здесь загружены готовые числовые профили, а не журнал соединений. Можно сравнить близость профилей, но без сетевых записей нельзя показать общих собеседников.':shared.length?`Общих собеседников в этом файле: ${shared.length}. Оба устройства обменивались с ними данными. Это проверяемый контекст для оператора; само по себе такое совпадение не объясняет всю числовую близость.`:'Общих собеседников в этом файле нет.';
   $('shared-contact-buttons').replaceChildren(...shared.slice(0,12).map(id=>{const button=element('button',id+' ↗');button.type='button';button.addEventListener('click',()=>{networkMode='traffic';select(id);$('workspace').scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'});});return button;}));
  }
  const ns='http://www.w3.org/2000/svg';
@@ -245,7 +268,7 @@
  $('lab-host').addEventListener('change',()=>select($('lab-host').value));
  $('compare-host').addEventListener('change',()=>{comparator=$('compare-host').value;drawComparison();});
  $('show-groups').addEventListener('change',drawMap);
- $('group-count').addEventListener('change',()=>{state.groups=math.group(state.dataset,Number($('group-count').value));syncGroupFilter();select(state.selected.id);});
+ $('group-count').addEventListener('change',()=>{updateGroups(Number($('group-count').value));syncGroupFilter();select(state.selected.id);});
  document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{fileRequest++;preset(b.dataset.preset);if(b.dataset.preset==='flows'){install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');return;}const dataset=window.HOSTS.slice(0,b.dataset.preset==='small'?24:300).map(h=>({...h,v:[...h.v],norm:Math.hypot(...h.v)}));install({dataset,stats:{hosts:dataset.length,dimensions:dataset[0].v.length},kind:'project'},'Учебные профили','Синтетические тестовые профили. Они не являются результатом multiday_codebook_plus.');}));
  if(window.Chart){Chart.defaults.font.family=token('--model-font');Chart.defaults.color=colors.muted;}
  install(math.parseCSV(sample),'Учебный трафик','Небольшой сгенерированный пример соединений — для знакомства с поиском.');

@@ -77,6 +77,8 @@ jobs:
           python -m evaluation.scoreboard --results-dir "$RUNNER_TEMP/results" --output "$RUNNER_TEMP/scoreboard"
 
       - name: Scoreboard is consistent with its submissions
+        env:
+          PYTHONUNBUFFERED: "1"
         run: |
           python -m evaluation.submit --all
           git diff --stat --exit-code -- scoreboard/results scoreboard/README.md scoreboard/scoreboard.csv \

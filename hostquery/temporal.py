@@ -60,7 +60,8 @@ def compare(before: Dataset, after: Dataset, *, k: int = 3, alignment: str = "no
     if alignment not in {"none", "procrustes"}:
         raise HostQueryError("alignment должен быть 'none' или 'procrustes'")
     left, left_norms, right, right_norms = _prepared(before, after)
-    common = [host for host in after.ids if host in set(before.ids)]
+    before_ids = set(before.ids)
+    common = [host for host in after.ids if host in before_ids]
     if not common:
         raise HostQueryError("в окнах нет общих хостов",
                              hint="для сравнения нужны те же устройства в обоих окнах")
@@ -70,7 +71,7 @@ def compare(before: Dataset, after: Dataset, *, k: int = 3, alignment: str = "no
 
     left_unit = left / left_norms[:, None]
     right_unit = right / right_norms[:, None]
-    fitted = groups.fit_unit(left_unit, k)
+    fitted = groups.fit_hosts(left_unit, before.ids, k)
     # Как в core.js: центры берутся только для непустых меток, а номер группы
     # остаётся исходным. Иначе пустой кластер сдвинул бы нумерацию второго окна.
     present = sorted(set(fitted["labels"]))

@@ -45,6 +45,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(Store(Path(self.directory.name) / "workspaces.sqlite3").get(key)["name"], "Новое имя")
         self.assertEqual(len(json.loads(self.request("/api/workspaces")[1])), 1)
 
+    def test_stale_workspace_update_does_not_replace_saved_notes(self):
+        body = {"name": "Сеть", "csv": "src,dst\na,b"}
+        created = json.loads(self.request("/api/workspaces", body)[1])
+        route = "/api/workspaces/" + created["id"]
+        expected = json.loads(self.request(route)[1])["revision"]
+        fresh = {**body, "notes": {"a": "Новая заметка"}, "expectedRevision": expected}
+        saved = json.loads(self.request(route, fresh, "PUT")[1])
+        self.assertNotEqual(saved["revision"], expected)
+        with self.assertRaises(HTTPError) as caught:
+            self.request(route, {**fresh, "notes": {"a": "Старая заметка"}}, "PUT")
+        self.assertEqual(caught.exception.code, 409)
+        caught.exception.close()
+        self.assertEqual(json.loads(self.request(route)[1])["notes"], fresh["notes"])
+
     def test_legacy_and_invalid_annotations(self):
         base = {"name": "Сеть", "csv": "src,dst\na,b"}
         self.assertEqual(validate(base)["annotations"], {})

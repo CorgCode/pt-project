@@ -362,8 +362,8 @@ def _sha(path: Path) -> str | None:
 
 
 def run(embeddings_path: Path, reference_dir: Path, method: str, split: str | None = None,
-        n_boot: int = 0, seed: int = 0, fit_reference_dir: Path | None = None,
-        later_embeddings: Path | None = None) -> dict:
+        n_boot: int = 0, seed: int = 0, fit_reference_dir: Path | None = None, *,
+        later_embeddings: Path | None = None, include_diagnostics: bool = True) -> dict:
     emb_full = load_embeddings(embeddings_path, "host_id", "emb_")
     emb = emb_full
     reference_dir = Path(reference_dir)
@@ -417,6 +417,8 @@ def run(embeddings_path: Path, reference_dir: Path, method: str, split: str | No
                   Path(fit_reference_dir) if fit_reference_dir else None, later_emb, result)
     summary = []
     for m in METRICS:
+        if not include_diagnostics and m.key in {"tikhon", "triplet_accuracy"}:
+            continue
         keys = (m.key, *m.also)
         reason = None
         # Пустой needs означает, что метрике не нужны файлы эталона (например, кластеризация).
@@ -460,7 +462,7 @@ def main() -> None:
     args = parser.parse_args()
 
     result = run(args.embeddings, args.reference_dir, args.method, args.split, args.bootstrap, args.seed,
-                 args.fit_reference_dir, args.later_embeddings)
+                 args.fit_reference_dir, later_embeddings=args.later_embeddings)
     text = json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

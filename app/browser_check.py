@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-TABS = ["Обзор", "Таблица", "Прогноз связей", "Соседи", "Во времени", "Аудит",
+TABS = ["Обзор", "Таблица", "Прогноз связей", "Соседи", "Кластеризация", "Во времени", "Аудит",
         "Происхождение"]
 VIEWPORTS = {"desktop": (1440, 1900), "phone": (390, 3200)}
 
@@ -118,8 +118,7 @@ def run(bundle: Path, out: Path, shots_for: set[str], *, full_checks: bool = Tru
                     if expect and tab in expect and expect[tab] not in page.inner_text("body"):
                         report["problems"].append(f"{vp}/{tab}: expected message {expect[tab]!r} not shown")
                     check(page, f"{vp}/{tab}", report["problems"], report["console_errors"], vp == "phone")
-                    if tab in ("Обзор", "Таблица", "Прогноз связей", "Соседи", "Во времени",
-                               "Аудит", "Происхождение") and (vp, tab) in shots_for:
+                    if (vp, tab) in shots_for:
                         f = out / f"{tag}{vp}_{tab.lower().replace(' ', '_')}.png"
                         page.screenshot(path=str(f))
                         report["screenshots"].append(f.name)

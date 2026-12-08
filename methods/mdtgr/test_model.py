@@ -76,6 +76,21 @@ def test_state_roundtrip_is_exact(shards, model, tmp_path):
     assert torch.equal(ca, cb)
 
 
+@pytest.mark.parametrize("architecture", ["mlp", "gated_graph"])
+def test_alternative_architecture_trains_and_restores(shards, tmp_path, architecture):
+    config = TrainConfig(episodes=["test"], epochs=1, anchors=48, dim=8, code_dim=4,
+                         bag_dim=4, service_dim=4, hidden=16, identity_weight=0.15,
+                         architecture=architecture, donor_weight=0.2, log=False)
+    result = train(shards, config, tmp_path)
+    restored = load_checkpoint(tmp_path / "last.pt")
+    embedding, _ = restored.encode(window_tensors(shards.shard("train")))
+    assert result["history"][0]["identity"] > 0
+    assert result["history"][0]["donor"] > 0
+    assert restored.architecture == architecture
+    assert embedding.shape == (shards.n_hosts, 8)
+    assert torch.isfinite(embedding).all()
+
+
 def test_export_writes_expected_files(shards, model, tmp_path):
     written = export(shards, model, tmp_path, (1.0, 1.0, 1.0))
     train = pd.read_csv(written["train"])
