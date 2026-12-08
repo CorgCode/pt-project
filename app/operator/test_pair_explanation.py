@@ -134,10 +134,15 @@ def test_gateway_auth_origin_owner_and_verified_model_result(tmp_path, monkeypat
         assert result.json()["result"]["outputs"]["nearest_margin"]["value"] == pytest.approx(.3)
         assert result.json()["result"]["grouping"] == "service"
         for malformed in ([], {"status": "complete", "result": []}):
+            # Completed results are durable snapshots; inspect a fresh ticket's upstream reply.
+            monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen", upstream)
+            pending = one.post("/api/explanations", json=payload, headers=headers)
+            pending_route = "/api/explanations/" + pending.json()["id"]
             body = json.dumps(malformed).encode()
             monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen",
                                 lambda *args, **kwargs: io.BytesIO(body))
-            assert one.get(route).status_code == 502
+            assert one.get(pending_route).status_code == 502
+            assert one.get(route).json() == result.json()
         monkeypatch.setattr("app.operator.explanations.urllib.request.urlopen",
                             lambda *args, **kwargs: io.BytesIO(b"[]"))
         assert one.post("/api/explanations", json=payload, headers=headers).status_code == 502
@@ -209,6 +214,7 @@ def test_distance_and_background_validation_against_saved_model_vectors(damage):
         "contributions": [{**row, "value": -row["value"]} for row in cosine["contributions"]],
     }
     result["background_hosts"] = [result["reference"]]
+    result["background_size"] = 1
     ticket = {"a": result["a"], "b": result["b"], "digest": result["input_sha256"]}
 
     def seal():
@@ -226,3 +232,17 @@ def test_distance_and_background_validation_against_saved_model_vectors(damage):
     seal()
     with pytest.raises(ValueError, match="Distance SHAP|background sample"):
         validate_explanation(result, ticket)
+
+
+def test_saved_service_and_protocol_share_the_exact_model_vectors():
+    from pathlib import Path
+    import hashlib
+    root = Path(__file__).resolve().parents[2] / "noomo-ui/model/assets"
+    base = json.loads((root / "leader-day90-pair.json").read_text())
+    patch = json.loads((root / "leader-day90-service.json").read_text())
+    assert patch["base_sha256"] == base["sha256"]
+    assert not {"embeddings", "population", "ranking"} & patch["result"].keys()
+    for result in [base, {**base, **patch["result"]}]:
+        data = {key: value for key, value in result.items() if key != "sha256"}
+        assert hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest() == result["sha256"]
+        validate_explanation(result, {"a": base["a"], "b": base["b"], "digest": base["input_sha256"], "grouping": result["grouping"]})

@@ -160,3 +160,57 @@ def test_comparison_uses_the_same_seeded_pairs_and_backgrounds(prepared):
     assert all(len(value['mean_absolute_contributions']['nearest_margin']) == 8 for value in result['summary'].values())
     with pytest.raises(ValueError, match='Not enough observed hosts'):
         compare_groupings(TrafficEncoder(), prepared, count=40)
+
+
+def test_comparison_shards_keep_the_same_pairs_and_resume_without_repeating_shap(prepared):
+    from experiments.model_explanations import compare_groupings
+    full = compare_groupings(TrafficEncoder(), prepared, count=4)
+    shards = [compare_groupings(TrafficEncoder(), prepared, count=4, shards=2, shard_index=i) for i in range(2)]
+    pairs = sorted([pair for shard in shards for pair in shard['pairs']], key=lambda pair: pair['index'])
+    for actual, expected in zip(pairs, full['pairs'], strict=True):
+        assert (actual['a'], actual['b'], actual['background_hosts'], actual['embeddings_sha256']) == (
+            expected['a'], expected['b'], expected['background_hosts'], expected['embeddings_sha256'])
+        for grouping in ('protocol', 'service'):
+            assert actual['groupings'][grouping]['outputs'] == expected['groupings'][grouping]['outputs']
+    encoder = TrafficEncoder()
+    resumed = compare_groupings(encoder, prepared, count=4, completed=full['pairs'])
+    assert resumed['complete'] and len(encoder.observations) == 1
+    damaged = [{**full['pairs'][0], 'embeddings_sha256': 'changed'}]
+    with pytest.raises(ValueError, match='Saved comparison'):
+        compare_groupings(TrafficEncoder(), prepared, count=4, completed=damaged)
+
+
+@pytest.mark.parametrize('damage', ['embeddings', 'ranking', 'additivity', 'background'])
+def test_comparison_rejects_inconsistent_explanations(prepared, monkeypatch, damage):
+    import hashlib
+    from experiments import model_explanations as runner
+    original = runner.explain_pair
+    def corrupt(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if damage == 'embeddings':
+            result['embeddings'][0]['v'][0] += .01
+        elif damage == 'ranking':
+            result['rank'] = 2
+        elif damage == 'additivity':
+            result['outputs']['pair_cosine']['contributions'][0]['value'] += .01
+        elif kwargs['grouping'] == 'service':
+            result['background_hosts'] = []
+        result.pop('sha256')
+        result['sha256'] = hashlib.sha256(json.dumps(result, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        return result
+    monkeypatch.setattr(runner, 'explain_pair', corrupt)
+    with pytest.raises(ValueError):
+        runner.compare_groupings(TrafficEncoder(), prepared, count=2)
+
+
+def test_comparison_aligns_vectors_by_host_id_instead_of_row_position(prepared):
+    from experiments.model_explanations import compare_groupings
+    flows, hosts, start, end = prepared
+    reordered = flows, list(reversed(hosts)), start, end
+    original = compare_groupings(TrafficEncoder(), prepared, count=2)
+    actual = compare_groupings(TrafficEncoder(), reordered, count=2)
+    assert actual['embeddings_sha256'] == original['embeddings_sha256']
+    for a, b in zip(actual['pairs'], original['pairs'], strict=True):
+        assert (a['a'], a['b'], a['background_hosts']) == (b['a'], b['b'], b['background_hosts'])
+        for grouping in ('protocol', 'service'):
+            assert a['groupings'][grouping]['outputs'] == b['groupings'][grouping]['outputs']

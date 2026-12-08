@@ -3,7 +3,7 @@ import hashlib
 import json
 import math
 import re
-from time import monotonic
+from time import time
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -87,9 +87,33 @@ def validate_explanation(result, ticket):
     return result
 
 
-def add_routes(app, inference_url, user, error):
+def add_routes(app, inference_url, user, error, engine=None):
     tickets = {}
     upstream = inference_url.rsplit("/", 1)[0] + "/explanations"
+
+    def load_ticket(key, owner):
+        if engine is None:
+            return tickets.get(key)
+        from sqlalchemy import select
+        from .resources import jobs
+        with engine.connect() as db:
+            value = db.execute(select(jobs.c.result).where(jobs.c.id == key, jobs.c.owner_id == owner)).scalar_one_or_none()
+        return value if isinstance(value, dict) and value.get("_kind") == "pair-explanation-job/1" else None
+
+    def save_ticket(key, ticket, response=None):
+        if response is not None:
+            ticket = {**ticket, "_response": response}
+        if engine is None:
+            if response is None:
+                tickets[key] = ticket
+            return
+        from sqlalchemy import update
+        from .resources import jobs, timestamp
+        values = {"result": ticket}
+        if response is not None:
+            values.update(status="succeeded" if response["status"] == "complete" else "failed", finished=timestamp())
+        with engine.begin() as db:
+            db.execute(update(jobs).where(jobs.c.id == key, jobs.c.owner_id == ticket["owner"]).values(**values))
 
     def call(url, payload=None):
         request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None,
@@ -127,7 +151,7 @@ def add_routes(app, inference_url, user, error):
         except (ValueError, KeyError, TypeError, RecursionError):
             return error(422, "Нужны исходный CSV и два разных устройства.")
         for key in list(tickets):
-            if monotonic() - tickets[key]["created"] > 3600:
+            if time() - tickets[key]["created"] > 3600:
                 del tickets[key]
         if len(tickets) >= 128:
             return error(429, "Слишком много расчётов. Повторите позже.")
@@ -143,9 +167,14 @@ def add_routes(app, inference_url, user, error):
             return error(502, "Сервис объяснений вернул некорректный ответ.")
         except OSError:
             return error(503, "Сервис объяснений недоступен.")
-        key = str(uuid4())
-        tickets[key] = {"owner": owner, "upstream": result["id"], "created": monotonic(),
+        if engine is not None:
+            from .resources import start_job
+            key = await run_in_threadpool(start_job, engine, owner)
+        else:
+            key = str(uuid4())
+        ticket = {"_kind": "pair-explanation-job/1", "owner": owner, "upstream": result["id"], "created": time(),
                         "digest": csv_digest(csv), "a": first, "b": second, "grouping": grouping}
+        await run_in_threadpool(save_ticket, key, ticket)
         return JSONResponse({"id": key, "status": result.get("status", "running")}, status_code=202)
 
     @app.get("/api/explanations/{key}")
@@ -153,15 +182,20 @@ def add_routes(app, inference_url, user, error):
         owner = await run_in_threadpool(user, request)
         if not owner:
             return error(401, "Войдите, чтобы открыть объяснение.")
-        ticket = tickets.get(key)
-        if not ticket or ticket["owner"] != owner or monotonic() - ticket["created"] > 3600:
+        if len(key) != 36:
+            return error(404, "Расчёт не найден или срок хранения истёк.")
+        ticket = await run_in_threadpool(load_ticket, key, owner)
+        if (not ticket or ticket.get("owner") != owner
+                or not isinstance(ticket.get("created"), (int, float)) or time() - ticket["created"] > 3600):
             return error(404, "Расчёт не найден или срок хранения истёк.")
         try:
-            result = await run_in_threadpool(call, upstream + "/" + ticket["upstream"])
+            result = ticket.get("_response") or await run_in_threadpool(call, upstream + "/" + ticket["upstream"])
             if result.get("status") == "complete":
                 validate_explanation(result["result"], ticket)
             elif result.get("status") not in {"running", "failed"}:
                 raise ValueError("Invalid explanation state")
+            if result["status"] in {"complete", "failed"} and "_response" not in ticket:
+                await run_in_threadpool(save_ticket, key, ticket, result)
             return result
         except (OSError, ValueError, KeyError, TypeError):
             return error(502, "Не удалось проверить результат объяснения.")

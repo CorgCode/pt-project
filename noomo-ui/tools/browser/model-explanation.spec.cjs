@@ -9,6 +9,8 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
+  await expect(root.locator('.pair-result')).toBeVisible();
+  await root.getByLabel('Группировка для SHAP', {exact: true}).selectOption('protocol');
   // The actual model example opens by default; no manual switch from synthetic data.
   await expect(page.locator('#lab-summary')).toContainText('координат эмбеддинга');
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
@@ -106,6 +108,8 @@ test('occupied groups remain in the composition table even when SHAP is zero', a
   await page.route('**/model/assets/leader-day90-pair.json', route => route.fulfill({ json: data }));
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
+  await expect(root.locator('.pair-result')).toBeVisible();
+  await root.getByLabel('Группировка для SHAP', {exact:true}).selectOption('protocol');
   await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
   await root.locator('.pair-method summary').click();
   await expect(root.locator('tbody tr')).toHaveCount(5);
@@ -117,11 +121,12 @@ test('occupied groups remain in the composition table even when SHAP is zero', a
 });
 
 test('new SHAP requests forward the chosen grouping without relabelling the saved example', async ({ page }) => {
+  await page.route('**/api/model-access', route => route.fulfill({json:{configured:true,authenticated:true,example:false}}));
   await page.goto('/demo/');
   const grouping = page.getByLabel('Группировка для SHAP', { exact: true });
   await expect(page.locator('.pair-result')).toBeVisible();
-  await expect(grouping).toHaveValue('protocol');
-  await expect(grouping).toBeDisabled();
+  await expect(grouping).toHaveValue('service');
+  await expect(grouping).toBeEnabled();
   const ids = [real.a, real.b, real.runner];
   const csv = 'src,dst,proto,dst_port,bytes,packets,ts,src_port,duration,resp_bytes,resp_packets\n' +
     `${ids[0]},${ids[1]},6,443,100,1,1,50000,1,20,1\n${ids[1]},${ids[2]},17,53,100,1,2,50001,1,20,1`;
@@ -134,6 +139,7 @@ test('new SHAP requests forward the chosen grouping without relabelling the save
   }}));
   await page.locator('#encode-model-pair').click();
   await expect(page.locator('#calculate-model-pair')).toBeEnabled();
+  await expect(page.getByLabel('Второе устройство для сравнения')).toHaveValue(real.b);
   const choices = [];
   await page.route('**/api/explanations', route => {
     choices.push(route.request().postDataJSON().grouping);
@@ -146,3 +152,21 @@ test('new SHAP requests forward the chosen grouping without relabelling the save
   await expect.poll(() => choices.length).toBe(2);
   expect(choices).toEqual(['service', 'protocol']);
 });
+
+ test('both saved groupings are available without signing in or running inference', async ({page}) => {
+  const requests=[]; page.on('request', request=>{if(new URL(request.url()).pathname.startsWith('/api/'))requests.push(request.url());});
+  await page.goto('/demo/');
+  const root=page.locator('#model-attribution'), grouping=root.getByLabel('Группировка для SHAP',{exact:true});
+  await expect(root.locator('.pair-result')).toBeVisible();
+  await expect(grouping).toHaveValue('service');
+  await expect(root.locator('.pair-groups-summary')).toContainText('7 непустых групп');
+  await expect(root.getByRole('heading',{name:'Исходящий трафик по сервисам'})).toBeVisible();
+  await grouping.selectOption('protocol');
+  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await grouping.selectOption('service');
+  await expect(root.locator('.pair-groups-summary')).toContainText('7 непустых групп');
+  await expect(page.locator('#model-sign-in')).toBeHidden();
+  await expect(page.locator('#encode-model-pair')).toBeHidden();
+  await expect(page.locator('#calculate-model-pair')).toBeHidden();
+  expect(requests).toEqual([]);
+ });
