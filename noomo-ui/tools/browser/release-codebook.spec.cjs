@@ -30,7 +30,7 @@ test('fresh release: sign in, upload full real NetFlow, predict during SHAP and 
   await expect(page.locator('#compare-host')).toHaveValue('Comp915658');
   const evidence = [];
   for(const scheme of ['protocol', 'service']) {
-    await root.getByLabel('Группировка для SHAP', {exact:true}).selectOption(scheme);
+    await root.getByLabel('Сгруппировать', {exact:true}).selectOption(scheme);
     const running = page.waitForResponse(async reply=> {
       if(!reply.url().includes('/api/explanations/') || !reply.ok())return false;
       const body=await reply.json(); return body.status==='running' && body.completed>0;

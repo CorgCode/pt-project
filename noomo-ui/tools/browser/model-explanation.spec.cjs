@@ -10,14 +10,14 @@ for (const width of [375, 1440]) test(`real model SHAP and protocol comparison a
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
   await expect(root.locator('.pair-result')).toBeVisible();
-  await root.getByLabel('Группировка для SHAP', {exact: true}).selectOption('protocol');
+  await root.getByLabel('Сгруппировать', {exact: true}).selectOption('protocol');
   // The actual model example opens by default; no manual switch from synthetic data.
   await expect(page.locator('#lab-summary')).toContainText('координат эмбеддинга');
   await expect(root.getByRole('heading', { name: `${real.a} → ${real.b}` })).toBeVisible();
   await expect(page.locator('#lab-status')).toBeHidden();
   await expect(page.locator('#dataset-description, .pair-provenance')).toHaveCount(0);
-  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
-  await expect(root.locator('.pair-protocol-row[data-key="6"]')).toBeVisible();
+  await expect(root.locator('.pair-method tbody tr')).toHaveCount(5);
+  await expect(root.locator('.pair-protocol-row[data-key="0"]')).toBeVisible();
   const downloadGap = await page.locator('#download-sample').evaluate(node =>
     node.getBoundingClientRect().top - document.querySelector('#lab-summary').getBoundingClientRect().bottom);
   expect(downloadGap).toBeGreaterThanOrEqual(24);
@@ -64,7 +64,6 @@ test('invalid SHAP values produce an error instead of a convincing plot', async 
   damaged.outputs.pair_cosine.contributions[0].value += 1;
   await page.route('**/model/assets/leader-day90-pair.json', route => route.fulfill({ json: damaged }));
   await page.goto('/demo/');
-  await page.locator('#load-model-explanation').click();
   await expect(page.locator('#model-attribution [role="status"]')).toContainText('не складываются');
   await expect(page.locator('#model-attribution .pair-result')).toBeHidden();
 });
@@ -107,8 +106,8 @@ test('occupied groups remain in the composition table even when SHAP is zero', a
   await page.goto('/demo/');
   const root = page.locator('#model-attribution');
   await expect(root.locator('.pair-result')).toBeVisible();
-  await root.getByLabel('Группировка для SHAP', {exact:true}).selectOption('protocol');
-  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await root.getByLabel('Сгруппировать', {exact:true}).selectOption('protocol');
+  await expect(root.locator('.pair-method tbody tr')).toHaveCount(5);
   await root.locator('.pair-method summary').click();
   await expect(root.locator('tbody tr')).toHaveCount(5);
   const row = root.getByRole('row', { name: /Входящий ICMP/ });
@@ -121,7 +120,7 @@ test('occupied groups remain in the composition table even when SHAP is zero', a
 test('new SHAP requests forward the chosen grouping without relabelling the saved example', async ({ page }) => {
   await page.route('**/api/model-access', route => route.fulfill({json:{configured:true,authenticated:true,example:false}}));
   await page.goto('/demo/');
-  const grouping = page.getByLabel('Группировка для SHAP', { exact: true });
+  const grouping = page.getByLabel('Сгруппировать', { exact: true });
   await expect(page.locator('.pair-result')).toBeVisible();
   await expect(grouping).toHaveValue('service');
   await expect(grouping).toBeEnabled();
@@ -154,15 +153,15 @@ test('new SHAP requests forward the chosen grouping without relabelling the save
  test('both saved groupings are available without signing in or running inference', async ({page}) => {
   const requests=[]; page.on('request', request=>{if(new URL(request.url()).pathname.startsWith('/api/'))requests.push(request.url());});
   await page.goto('/demo/');
-  const root=page.locator('#model-attribution'), grouping=root.getByLabel('Группировка для SHAP',{exact:true});
+  const root=page.locator('#model-attribution'), grouping=root.getByLabel('Сгруппировать',{exact:true});
   await expect(root.locator('.pair-result')).toBeVisible();
   await expect(grouping).toHaveValue('service');
-  await expect(root.locator('.pair-groups-summary')).toContainText('7 непустых групп');
-  await expect(root.getByRole('heading',{name:'Трафик по сервисам'})).toBeVisible();
+  await expect(root.locator('.pair-method tbody tr')).toHaveCount(7);
+  await expect(root.getByRole('heading',{name:'Исходящий трафик по сервисам'})).toBeVisible();
   await grouping.selectOption('protocol');
-  await expect(root.locator('.pair-groups-summary')).toContainText('5 непустых групп');
+  await expect(root.locator('.pair-method tbody tr')).toHaveCount(5);
   await grouping.selectOption('service');
-  await expect(root.locator('.pair-groups-summary')).toContainText('7 непустых групп');
+  await expect(root.locator('.pair-method tbody tr')).toHaveCount(7);
   await expect(page.locator('#model-sign-in')).toBeHidden();
   await expect(page.locator('#encode-model-pair')).toBeHidden();
   await expect(page.locator('#calculate-model-pair')).toBeHidden();

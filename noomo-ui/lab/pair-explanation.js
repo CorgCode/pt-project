@@ -23,16 +23,16 @@
     protocolMeasure = "flows",
     savedExample = false, modelAccess = false;
   const find = (selector) => root.querySelector(selector);
-  const example = find("#load-model-explanation"), encode = find("#encode-model-pair");
+  const encode = find("#encode-model-pair");
   const calculate = find("#calculate-model-pair"), status = find(".pair-status");
   const body = find(".pair-result"), title = find(".pair-title");
   const facts = find(".pair-facts"), select = find(".pair-measure select");
-  const plot = find(".pair-waterfall-scroll"), caption = find(".pair-caption");
+  const plot = find(".pair-waterfall-scroll");
   const detailContent = find(".pair-method-content"), save = find(".pair-save");
   const measure = find(".pair-traffic-measure");
   const grouping = find(".pair-grouping select");
   const caseChoice = find("#model-example");
-  let catalogue, observations, exampleLoad = 0;
+  let catalogue, exampleLoad = 0;
   async function examples() {
     if (!catalogue) {
       const data = await api("/model/assets/examples/index.json");
@@ -55,7 +55,6 @@
     message("Группировка изменена. Запросите новый SHAP выбранной пары.");
   });
   measure.addEventListener("change", () => { protocolMeasure = measure.value; protocols(); });
-  find(".pair-direction").addEventListener("change", protocols);
   function message(text, error = false) {
     status.textContent = text;
     status.dataset.error = String(error);
@@ -164,40 +163,37 @@
     find('.pair-takeaway').textContent = conclusion(output);
   }
   function protocols() {
-    if (!report) return;
-    const runner = report.traffic.runner || (observations?.input_sha256 === report.input_sha256
-      ? observations.groupings[report.grouping || 'protocol']?.[report.runner] : null);
-    const sides = [{id:report.a, rows:report.traffic.a, cls:'a'}, {id:report.b, rows:report.traffic.b, cls:'b'},
-      ...(runner ? [{id:report.runner, rows:runner, cls:'runner'}] : [])];
-    const legend = find('.pair-protocol-legend');
-    legend.replaceChildren(...sides.map(side => el('span',side.id,'pair-host-'+side.cls)));
-    const direction = find('.pair-direction').value;
-    const keys = Array.from({length:8},(_,i) => i).filter(i => direction === 'all' || (i < 4) === (direction === 'outgoing'));
-    const shown = keys.filter(i => sides.some(side => side.rows[i].flows > 0) ||
-      report.outputs.nearest_margin.contributions[i].value !== 0);
-    const max = Math.max(1, ...sides.flatMap(side => shown.map(i => side.rows[i][protocolMeasure])));
-    const rows = find('.pair-protocol-rows');
+    find(".pair-protocol-legend .pair-host-a").textContent = report.a;
+    find(".pair-protocol-legend .pair-host-b").textContent = report.b;
+    const rows = find(".pair-protocol-rows");
     rows.replaceChildren();
-    for (const i of shown) {
-      const row = el('div', undefined, 'pair-protocol-row');
+    const max = Math.max(
+      1,
+      ...report.traffic.a.slice(0, 4).map((row) => row[protocolMeasure]),
+      ...report.traffic.b.slice(0, 4).map((row) => row[protocolMeasure]),
+    );
+    for (let i = 0; i < 4; i++) {
+      if (!report.traffic.a[i].flows && !report.traffic.b[i].flows) continue;
+      const a = report.traffic.a[i],
+        b = report.traffic.b[i],
+        row = el("div", undefined, "pair-protocol-row");
       row.dataset.key = i;
-      row.append(el('strong',groupLabel(report.traffic.a[i])));
-      const values = el('div', undefined, 'pair-traffic-values');
-      for (const side of sides) {
-        const item = side.rows[i];
-        const cell = el('div', undefined, 'pair-protocol-line');
-        cell.setAttribute('aria-label',`${side.id}: ${number(item[protocolMeasure],0)}`);
-        const track = el('span', undefined, 'pair-track'), bar = el('i', undefined, 'pair-host-'+side.cls);
-        bar.style.width = `${100 * item[protocolMeasure] / max}%`;
+      row.append(el("strong", a.service || (a.protocol === "OTHER" ? "Другие" : a.protocol)));
+      for (const [item, cls] of [
+        [a, "a"],
+        [b, "b"],
+      ]) {
+        const line = el("div", undefined, "pair-protocol-line"),
+          track = el("span", undefined, "pair-track"),
+          bar = el("i", undefined, "pair-host-" + cls);
+        line.setAttribute("aria-label", `${cls === "a" ? report.a : report.b}: ${number(item[protocolMeasure],0)}`);
+        bar.style.width = (100 * item[protocolMeasure]) / max + "%";
         track.append(bar);
-        cell.append(el('span',number(item[protocolMeasure],0)),track);
-        values.append(cell);
+        line.append(track, el("span", number(item[protocolMeasure], 0)));
+        row.append(line);
       }
-      row.append(values);
       rows.append(row);
     }
-    if (!shown.length) rows.append(el('p','В этом направлении нет записей.'));
-    if (!runner) rows.append(el('p',`Для ${report.runner} сводка трафика отсутствует.`, 'pair-observation-missing'));
   }
 
   function verifyDistance(data) {
@@ -250,7 +246,7 @@
 
     grouping.value = data.grouping || "protocol";
     grouping.disabled = !csv && !savedExample;
-    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Трафик по сервисам" : "Трафик по протоколам";
+    find(".pair-protocols h3").textContent = data.grouping === "service" ? "Исходящий трафик по сервисам" : "Исходящий трафик по протоколам";
     const groups = occupiedGroups(data);
 
     const output = mode === "pair_distance" ? distance(data) : data.outputs[mode],
@@ -261,22 +257,11 @@
     );
     contributions(output);
     protocols();
-    caption.textContent = "Вклады объясняют решение модели; справа — наблюдаемый трафик.";
     detailContent.replaceChildren(
-      el("p", `В расчёте ${groups.length} непустых групп: ${data.grouping === "service" ? "сервис и направление" : "протокол и направление"}. Каждая запись относится к одной группе.`, "pair-groups-summary"),
       el("p", mode === "nearest_margin"
         ? `Объясняется cos(${data.a}, ${data.b}) − cos(${data.a}, ${data.runner}). Базовый отрыв ${signed(output.base_value)} — средняя разница при замене трафика ${data.a} фоновыми устройствами. Это не значение сетевого признака.`
         : `Расстояние = 1 − косинусное сходство. Базовое расстояние ${number(output.base_value)} рассчитано при замене трафика ${data.a} фоновыми устройствами.`),
       el("p", `Базовое значение ${number(output.base_value)} + сумма вкладов = ${number(output.value)}. Место ${data.b}: ${data.rank} из ${data.population.length-1}.`),
-      el("p", "Справа — суммы исходных записей того же окна для устройства и обоих соседей; они не рассчитаны моделью. При замене группы меняются записи целиком, включая порты и собеседников. Эти столбцы не доказывают независимый или причинный эффект порта или объёма."),
-      el(
-        "p",
-        `Фон: ${(data.background_hosts || [data.reference]).join(", ")}. ${data.background_size > 1 ? "Вклады усреднены по фоновым устройствам." : "Использовано одно фоновое устройство."} ${groups.length} непустых групп трафика выбранного устройства заменялись фоновыми с повторным запуском модели. Остальной трафик, список устройств и окно фиксированы.`,
-      ),
-      el(
-        "p",
-        `Точный групповой SHAP, ${data.model_calls} вычислений модели. Аддитивная погрешность: ${Number(output.additivity_error).toExponential(2)}. Это объяснение относительно выбранного фона, а не причинный эффект протокола.`,
-      ),
     );
     if (!data.outputs.pair_distance) detailContent.append(el("p",
       "Для сохранённого примера расстояние и его вклады получены точным преобразованием 1 − сходство: знаки SHAP инвертированы, модель повторно не запускалась."));
@@ -303,24 +288,8 @@
     table.append(head, tbody);
     detailContent.append(table);
     if (data.grouping === "service") detailContent.append(el("p", "Классы по порту назначения: инфраструктура и служебный обмен, веб, удалённый доступ, прочее. Обезличенные Port… не расшифровываются. ICMP относится к прочему. UDP/514 — инфраструктура, TCP/514 — удалённый доступ. Номер порта не подтверждает приложение."));
-    detailContent.append(el("p", "Группы выбраны по входам модели: направление, собеседник, протокол, порт назначения и число записей обмена. Размеры групп не выравниваются: малое число записей не означает малое влияние. Пустые группы исключены из таблицы; нулевой вклад непустой группы сохраняется."));
-    detailContent.append(el("p", `${data.model.method} · ${data.model.dimensions} координат · ${data.population.length} устройств${data.data_window ? " · LANL, день " + data.data_window.day : ""}`));
-    detailContent.append(
-      el(
-        "p",
-        `Checkpoint SHA-256: ${data.model.checkpoint_sha256 || "нет в метаданных"}`,
-        "pair-hash",
-      ),
-    );
+    detailContent.append(el("p", "Группы выбраны по входам модели: направление, собеседник, протокол, порт назначения и число записей обмена. Размеры групп не выравниваются: малое число записей не означает малое влияние. Пустые группы исключены из таблицы."));
     requestAnimationFrame(() => window.ScrollTrigger?.refresh());
-    if (data.data_window)
-      detailContent.append(
-        el(
-          "p",
-          "Показан иллюстративный срез дня 90. Это объяснение конкретной пары, а не переоценка полного benchmark-окна.",
-          "lab-small",
-        ),
-      );
   }
   async function api(url, options) {
     let response;
@@ -339,7 +308,6 @@
   async function loadExample({scroll = true, scheme = "service", caseId} = {}) {
     const request = ++generation;
     const load = ++exampleLoad;
-    example.disabled = true;
     root.setAttribute("aria-busy", "true");
     save.disabled = true;
     message("Загружаю сохранённый расчёт настоящей модели…");
@@ -356,15 +324,6 @@
           throw Error("Сохранённые группировки относятся к разным данным. Обновите страницу.");
         data = {...data, ...service.result};
       }
-      if (list.observed_traffic && !observations) {
-        observations = await api(list.observed_traffic.url);
-        if (observations.schema !== "observed-traffic/1" || observations.input_sha256 !== data.input_sha256) {
-          observations = null;
-          throw Error("Сводка трафика относится к другому окну.");
-        }
-      }
-      if (observations && observations.input_sha256 !== data.input_sha256)
-        throw Error("Сводка трафика относится к другому окну.");
       if (request !== generation) return;
       verify(data);
       csv = null;
@@ -377,7 +336,7 @@
       calculate.disabled = true;
       window.PTResearch.installModelCase(data);
       render(data);
-      message("Расчёт выполнен заранее на оригинальной модели. Обе группировки доступны в переключателе выше.");
+      message("");
       if (scroll) root.scrollIntoView({
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
@@ -391,13 +350,11 @@
       }
     } finally {
       if (load === exampleLoad) {
-        example.disabled = false;
         save.disabled = false;
         root.removeAttribute("aria-busy");
       }
     }
   }
-  example.addEventListener("click", () => loadExample());
   const signIn = find("#model-sign-in");
   async function access() {
     try {

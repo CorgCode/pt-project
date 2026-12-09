@@ -15,7 +15,7 @@ test('all real examples switch both schemes and modes with the same site cluster
     await page.getByLabel('Сохранённая пара', {exact:true}).selectOption(entry.id);
     await expect(root.locator('.pair-title')).toHaveText(entry.label);
     for (const scheme of ['protocol', 'service']) {
-      await root.getByLabel('Группировка для SHAP', {exact:true}).selectOption(scheme);
+      await root.getByLabel('Сгруппировать', {exact:true}).selectOption(scheme);
       await expect(root.locator('.pair-result')).toBeVisible();
       await expect(root.locator('.pair-protocols h3')).toContainText(scheme==='service'?'сервисам':'протоколам');
       for(const mode of ['pair_distance', 'nearest_margin']) {

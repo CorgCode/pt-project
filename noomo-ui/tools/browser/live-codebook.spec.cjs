@@ -20,7 +20,7 @@ test('container stack: sign in, upload original NetFlow and calculate both SHAP 
   await expect(root.locator('.pair-status')).toContainText('Соседи найдены по эмбеддингам модели', {timeout:90_000});
   const evidence=[];
   for (const grouping of ['service','protocol']) {
-    await root.getByLabel('Группировка для SHAP',{exact:true}).selectOption(grouping);
+    await root.getByLabel('Сгруппировать',{exact:true}).selectOption(grouping);
     await page.locator('#calculate-model-pair').click();
     await page.waitForFunction(() => {
       const root=document.querySelector('#model-attribution');
@@ -28,7 +28,7 @@ test('container stack: sign in, upload original NetFlow and calculate both SHAP 
     }, null, {timeout:900_000});
     await expect(root.locator('.pair-result')).toBeVisible();
     await expect(root.locator('.pair-status')).not.toHaveAttribute('data-error','true');
-    await expect(root.locator('.pair-groups-summary')).toContainText(grouping==='service'?'сервис и направление':'протокол и направление');
+    await expect(root.locator('.pair-protocols h3')).toHaveText(grouping==='service'?'Исходящий трафик по сервисам':'Исходящий трафик по протоколам');
     const download=page.waitForEvent('download');
     await root.locator('.pair-save').click();
     const file=await download;

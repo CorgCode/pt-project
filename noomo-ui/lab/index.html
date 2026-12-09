@@ -31,12 +31,9 @@
 <section id="comparison" class="lab-comparison model-section" aria-labelledby="compare-title"><div class="lab-section-head"><div><h2 id="compare-title">3. Почему модель выбрала именно этого соседа?</h2><p id="comparison-description"></p></div><label class="host-select">Сравнить с<select id="compare-host" aria-label="Второе устройство для сравнения"></select></label></div><section id="model-attribution" class="model-section pair-shap" aria-label="Объяснение близости обученной моделью">
   <p class="pair-eyebrow">МОДЕЛЬ / ОБЪЯСНЕНИЕ</p>
   <h3>Влияние сетевых характеристик</h3>
-  <p class="pair-intro">SHAP показывает вклад групп трафика в выбор соседа. Переключайте готовый разбор по сервисам или протоколам с учётом направления обмена.</p>
-  <p class="lab-small">Онлайн-разбор принимает полный NetFlow устройств из исходной когорты LANL. Для проверки сервиса скачайте NetFlow LANL в блоке выбора данных.</p>
   <label class="pair-example">Сохранённая пара<select id="model-example" aria-label="Сохранённая пара"><option value="1">EnterpriseAppServer → Comp965575</option></select></label>
-  <label class="pair-grouping">Группировка для SHAP<select aria-label="Группировка для SHAP"><option value="service">Направление × сервис по порту</option><option value="protocol">Направление × протокол</option></select></label>
+  <label class="pair-grouping">Сгруппировать<select aria-label="Сгруппировать"><option value="service">Направление × сервис по порту</option><option value="protocol">Направление × протокол</option></select></label>
   <div class="pair-actions">
-    <button id="load-model-explanation" type="button" class="text-action">Разобрать реальную пару LANL ↗</button>
     <a id="model-sign-in" hidden class="text-action" href="/lab/login/?next=/demo/">Войти для нового расчёта ↗</a>
     <button id="encode-model-pair" hidden type="button" class="text-action" disabled>Найти соседей моделью</button>
     <button id="calculate-model-pair" hidden type="button" class="text-action" disabled>Рассчитать SHAP этой пары</button>
@@ -53,15 +50,11 @@
           </select>
         </label>
         <div class="pair-waterfall-scroll" role="region" aria-label="Вклады групп трафика от нуля"></div>
-        <p class="pair-caption lab-small"></p>
       </section>
       <section class="pair-protocols">
-        <h3>Трафик по сервисам</h3>
-        <div class="pair-traffic-controls">
-          <label>Направление<select class="pair-direction" aria-label="Направление трафика"><option value="all">Оба направления</option><option value="outgoing">↑ Исходящий</option><option value="incoming">↓ Входящий</option></select></label>
-          <label>Показатель<select class="pair-traffic-measure" aria-label="Показатель трафика"><option value="flows">Записи</option><option value="sent_bytes">Отправленные байты</option><option value="packets">Пакеты в обмене</option></select></label>
-        </div>
-        <div class="pair-protocol-legend"></div>
+        <h3>Исходящий трафик по сервисам</h3>
+        <div class="pair-protocol-legend"><span class="pair-host-a"></span><span class="pair-host-b"></span></div>
+        <select class="pair-traffic-measure" aria-label="Показатель трафика"><option value="flows">Количество потоков</option><option value="sent_bytes">Отправленные байты</option><option value="packets">Пакеты в обмене</option></select>
         <div class="pair-protocol-rows"></div>
       </section>
     </div>
