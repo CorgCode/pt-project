@@ -1,0 +1,30 @@
+ARG PT_RUNTIME_IMAGE=docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM ${PT_RUNTIME_IMAGE}
+USER root
+ARG PT_BUILD_COMMIT=unknown
+ENV PT_BUILD_COMMIT=${PT_BUILD_COMMIT}
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
+    && find /var/lib/apt/lists -type f -delete
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+ENV PT_MODEL_VERSION=multiday-codebook-v1 PT_MODEL_ADAPTER=deploy.inference.codebook PT_MODEL_DIR=/models
+ENV MPLCONFIGDIR=/tmp/pt-mpl XDG_CACHE_HOME=/tmp/pt-cache NUMBA_CACHE_DIR=/tmp/pt-numba
+WORKDIR /srv/inference
+COPY deploy/inference/requirements.txt deploy/inference/requirements-codebook.txt deploy/inference/requirements-codebook.lock ./
+RUN pip install --no-cache-dir -r requirements-codebook.txt -c requirements-codebook.lock && pip check
+# Keep security refreshes after the large dependency layer to reuse its cache.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libssl3t64 openssl openssl-provider-legacy \
+    && find /var/lib/apt/lists -type f -delete
+COPY deploy/inference/*.py deploy/inference/
+COPY hostquery/*.py hostquery/
+COPY pipeline/*.py pipeline/
+COPY evaluation/*.py evaluation/
+COPY methods methods/
+COPY experiments/__init__.py experiments/
+COPY scoreboard/*.py scoreboard/
+COPY scoreboard/submissions/multiday_codebook/params.json scoreboard/submissions/multiday_codebook/
+RUN chmod -R a+rX /srv/inference
+USER 10001:10001
+EXPOSE 8001
+CMD ["uvicorn", "deploy.inference.service:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1", "--no-access-log", "--no-proxy-headers"]

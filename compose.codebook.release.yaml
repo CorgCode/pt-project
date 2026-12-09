@@ -1,0 +1,125 @@
+name: pt-network
+services:
+  site:
+    image: ${PT_SITE_IMAGE:-pt-network-site:ready}
+    build:
+      context: ${PT_SOURCE_DIR:-.}
+      dockerfile: deploy/Dockerfile
+    environment:
+      PT_DATA_DIR: /data
+      PT_PUBLIC_ORIGIN: ${PT_PUBLIC_ORIGIN:?Use deploy/codebook.py}
+      PT_DATABASE_URL_FILE: /run/secrets/runtime-url
+      PT_INFERENCE_URL: http://inference:8001/v1/predict
+      PT_ALLOW_REGISTRATION: "0"
+    ports: ["127.0.0.1:${PT_PORT:-8850}:8000"]
+    secrets: [runtime-url]
+    networks: [edge, database, model]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      inference: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp, /data]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    restart: unless-stopped
+  postgres:
+    image: postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+    environment:
+      POSTGRES_DB: pt
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-admin
+    secrets: [pg-admin, pg-owner, pg-app]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ${PT_SOURCE_DIR}/deploy/init-postgres.sh:/docker-entrypoint-initdb.d/10-operator.sh:ro
+    networks: [database]
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres -d pt]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  migrate:
+    image: ${PT_SITE_IMAGE:-pt-network-site:ready}
+    command: [sh, -ec, "python -m alembic -c deploy/alembic.ini upgrade head && python -m app.operator.grant_runtime"]
+    environment:
+      PT_DATABASE_URL_FILE: /run/secrets/migration-url
+    secrets: [migration-url]
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+  inference:
+    image: ${PT_INFERENCE_IMAGE:-pt-network-codebook:ready}
+    build:
+      context: ${PT_SOURCE_DIR:-.}
+      dockerfile: deploy/inference/Containerfile.codebook
+      args:
+        PT_BUILD_COMMIT: ${PT_BUILD_COMMIT:-unknown}
+    environment:
+      PT_MODEL_VERSION: multiday-codebook-v1
+      PT_MODEL_ADAPTER: deploy.inference.codebook
+      PT_MODEL_DIR: /models
+      PT_MODEL_MANIFEST_SHA256: ${PT_MODEL_MANIFEST_SHA256:?Use deploy/codebook.py}
+    volumes:
+      - type: bind
+        source: ${PT_MODEL_DIR:?Use deploy/codebook.py}
+        target: /models
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [model]
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=2g,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 6g
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3).close()"]
+      start_period: 120s
+      interval: 10s
+      timeout: 4s
+      retries: 30
+    restart: unless-stopped
+  proxy:
+    profiles: [https]
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      PT_DOMAIN: ${PT_DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ${PT_SOURCE_DIR}/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - proxy_config:/config
+    networks: [edge]
+    depends_on:
+      site: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  pgdata:
+  tls:
+  proxy_config:
+networks:
+  edge:
+  database: {internal: true}
+  model: {internal: true}
+secrets:
+  pg-admin: {file: "${PT_SECRETS_DIR}/pg-admin"}
+  pg-owner: {file: "${PT_SECRETS_DIR}/pg-owner"}
+  pg-app: {file: "${PT_SECRETS_DIR}/pg-app"}
+  migration-url: {file: "${PT_SECRETS_DIR}/migration-url"}
+  runtime-url: {file: "${PT_SECRETS_DIR}/runtime-url"}

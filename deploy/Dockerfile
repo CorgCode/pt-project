@@ -1,4 +1,4 @@
-FROM docker.io/library/python:3.12-slim@sha256:05a994d2344eb364cc186910f4fc8786a38215f39f00d0acc25bff33a08f4177
+FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # Refresh affected libraries from Debian security while the base digest stays pinned.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
@@ -16,6 +16,7 @@ COPY noomo-ui noomo-ui
 COPY deploy/alembic.ini deploy/alembic.ini
 COPY deploy/alembic deploy/alembic
 COPY deploy/export-static.py deploy/export-static.py
+COPY deploy/bootstrap_user.py deploy/bootstrap_user.py
 COPY deploy/inference/adapter.py deploy/inference/adapter.py
 COPY hostquery/__init__.py hostquery/errors.py hostquery/schema.py hostquery/
 RUN chmod -R a+rX /srv/pt

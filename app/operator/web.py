@@ -84,6 +84,8 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Frame-Options"] = "DENY"
         path = request.url.path
+        if path == "/demo/" or path.startswith("/model/assets/leader-day90-"):
+            response.headers["Cache-Control"] = "no-store"
         if path.startswith("/api/") or path.startswith("/lab/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Content-Security-Policy"] = (
@@ -123,6 +125,21 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
         inference = ' data-ml-enabled="true"' if engine is not None and inference_url else ""
         return HTMLResponse(page.replace("<body>", f'<body data-workspace-mode="account"{inference}>'))
 
+    @app.get("/api/model-access")
+    def model_access(request: Request):
+        return {"configured": bool(inference_url and engine is not None),
+                "authenticated": bool(user(request))}
+
+    def destination(request):
+        return "/demo/" if request.query_params.get("next") == "/demo/" else "/lab/"
+
+    def auth_page(request, registering, message=""):
+        page = render_auth_page(registering, message, allow_registration=allow_registration)
+        if destination(request) == "/demo/":
+            for path in ("/lab/login/", "/lab/register/"):
+                page = page.replace(f'"{path}"', f'"{path}?next=/demo/"')
+        return page
+
     @app.api_route("/lab/register/", methods=["GET", "HEAD"])
     @app.api_route("/lab/login/", methods=["GET", "HEAD"])
     def sign_in_page(request: Request):
@@ -130,8 +147,8 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
         if registering and not allow_registration:
             return error(404, "Регистрация закрыта.")
         if user(request):
-            return RedirectResponse("/lab/", 303)
-        return HTMLResponse(render_auth_page(registering, allow_registration=allow_registration))
+            return RedirectResponse(destination(request), 303)
+        return HTMLResponse(auth_page(request, registering))
 
     @app.post("/lab/register/")
     @app.post("/lab/login/")
@@ -152,7 +169,7 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
             return error(404, "Регистрация закрыта.")
 
         def fail(status, message):
-            return error(status, message) if wants_json else HTMLResponse(render_auth_page(registering, message, allow_registration=allow_registration), status)
+            return error(status, message) if wants_json else HTMLResponse(auth_page(request, registering, message), status)
 
         if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
             return fail(400, "Ожидается форма входа.")
@@ -177,7 +194,7 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
         if not token:
             return fail(401, "Проверьте имя пользователя и пароль.")
         await run_in_threadpool(accounts.logout, request.cookies.get(COOKIE))
-        response = JSONResponse({"signedIn": True}, status_code=201 if registering else 200) if wants_json else RedirectResponse("/lab/", 303)
+        response = JSONResponse({"signedIn": True}, status_code=201 if registering else 200) if wants_json else RedirectResponse(destination(request), 303)
         response.set_cookie(COOKIE, token, max_age=SESSION_TTL, httponly=True, secure=secure, samesite="strict")
         return response
 
@@ -254,7 +271,7 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
                     if exc.code == 502 and digest is not None:
                         return error(502, "Модель вернула некорректные эмбеддинги.")
             except (OSError, ValueError):
-                pass
+                logging.getLogger("pt.operator").warning("Inference request failed", exc_info=True)
             return error(503, "Модель временно недоступна.")
 
         @app.post("/api/inference")
@@ -299,6 +316,10 @@ def create_app(directory: Path, origin: str, inference_url: str | None = None, *
                     finish_job(engine, job, status, result)
 
             return await run_in_threadpool(run_job)
+
+    if inference_url:
+        from .explanations import add_routes as add_explanation_routes
+        add_explanation_routes(app, inference_url, user, error, engine=engine)
 
     for prefix in sorted(STATIC_DIRS):
         app.mount("/" + prefix, StaticFiles(directory=SITE / prefix))

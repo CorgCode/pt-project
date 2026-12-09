@@ -22,7 +22,7 @@
  function render(){
   renderList();
   $('change-host-name').textContent=current.id;
-  $('change-summary').textContent=current.similarity<.999999?`Профиль отличается от первого окна. Сходство с прежним состоянием — ${current.similarity.toFixed(3)}. Это повод посмотреть на изменения в данных, а не оценка вероятности атаки.`:'Профиль в этих окнах практически не изменился. Число около 1 означает близкие направления числовых представлений.';
+  $('change-summary').textContent=current.similarity<.999999?`Профиль отличается от первого окна. Сходство с прежним состоянием — ${current.similarity.toFixed(3)}.`:'Профиль в этих окнах практически не изменился. Число около 1 означает близкие направления числовых представлений.';
   const items=[[current.similarity.toFixed(3),'сходство раньше и сейчас'],[`${current.beforeGroup+1} → ${current.afterGroup+1}`,'группа относительно первого окна']];
   if(report.kind==='flows')items.push([`${current.before.activity.outgoing} → ${current.after.activity.outgoing}`,'исходящих записей'],[`${current.added.length} / ${current.removed.length}`,'новых / исчезнувших контактов']);
   $('change-measures').replaceChildren(...items.map(([value,label])=>{const d=element('div');d.append(element('strong',value),element('span',label));return d;}));
