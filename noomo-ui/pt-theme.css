@@ -42,11 +42,20 @@ html,body{overflow-x:clip;}
 @media(max-width:767px){.pt-model-case:not(.pt-laboratory) .pt-site-journey{width:calc(100% - 40px);}}
 
 .pt-scene-ready .home-preloader:not([data-pt-preloader="live"]) { display: none !important; }
-.pt-scene-ready:not(.pt-scene-started) .home-preloader[data-pt-preloader="live"] button.send {
+/* The start control is a <button> injected by the scene runtime: strip the
+   native chrome in every state so its rectangular box never shows behind the circle. */
+.home-preloader button.send {
+  appearance: none;
+  -webkit-appearance: none;
   border: 0;
   background: none;
   padding: 0;
+  margin: 0;
   color: inherit;
+  box-shadow: none;
+  outline: none;
+}
+.pt-scene-ready:not(.pt-scene-started) .home-preloader[data-pt-preloader="live"] button.send {
   cursor: pointer !important;
   pointer-events: auto !important;
 }
@@ -81,7 +90,15 @@ html:has(.pt-no-script), body:has(> noscript .pt-no-script) { overflow: auto !im
   white-space: nowrap;
   cursor: pointer;
 }
-.pt-enter-story:focus-visible, .home-preloader button.send:focus-visible {
+.pt-enter-story:focus-visible {
+  outline: 2px solid #8231fe;
+  outline-offset: 4px;
+}
+.home-preloader button.send:focus,
+.home-preloader button.send:focus-visible {
+  outline: none;
+}
+.home-preloader button.send:focus-visible .circle {
   outline: 2px solid #8231fe;
   outline-offset: 4px;
 }
